@@ -12,14 +12,18 @@ connected = False
 lamp_cnt = 0
 lamp_manual = True          # Lamp only reacts to remote control if True
 lamp_override = False       # Remote control state
+lamp_manual_flag = False    # 1 = New manual override to be processed
 lamp_remote_trig = False    # Pending remote trigger request
 
 def rxHandler(msg:ControlMessage):
-    global lamp_manual, lamp_override
+    global lamp_manual, lamp_override, lamp_manual_flag, lamp_remote_trig
+    print(f"Rx cmd {msg.command} [{msg.data}]")
     if(msg.command == "CMD_MODE"):     lamp_manual = msg.data == "manual"
-    elif(msg.command == "CMD_SWITCH"): lamp_override = True if(msg.data == "on") else (False if(msg.data == "off") else lamp_override)
-    elif(msg.command == "CMD_TRIG"):   lamp_remote_trig = True
     elif(msg.command == "ID_REQ"):     client.send(ControlMessage(command="ID", data=DEVICE_ID))
+    elif(msg.command == "CMD_TRIG"):   lamp_remote_trig = True
+    elif(msg.command == "CMD_SWITCH"): 
+        lamp_override = True if(msg.data == "on") else (False if(msg.data == "off") else lamp_override)
+        lamp_manual_flag = True
 
 #* TCP Uplink connection
 client = TCPClient("192.168.31.242", 9000, rxHandler)
@@ -32,7 +36,7 @@ def report_off(note:str|None = None):
 
 #* RPi client entry point
 def main():
-    global connected, lamp_cnt
+    global connected, lamp_cnt, lamp_manual_flag, lamp_manual, lamp_override, lamp_remote_trig
     print("Hardware init...")
     lampctl_init()
     print("Connecting to server...", end="")
@@ -45,17 +49,27 @@ def main():
     
     try:
         while(True):
-            # read sensor & turn on lamp
-            if(lampctl_readMicAmp() and not lampctl_readAmbientLight()):
-                lamp_cnt = int(LAMP_DELAY / SENSOR_POLL_INTERVAL)
-                lampctl_setLamp(True)
-                report_on("Sound captured")
-            # lamp delay
-            if(lamp_cnt > 0):
-                lamp_cnt -= 1
-                if(lamp_cnt == 0): # lamp off
-                    lampctl_setLamp(False)
-                    report_off("Timeout")
+            if(lamp_manual):
+                # lamp is in manual mode
+                if(lamp_manual_flag):
+                    lampctl_setLamp(lamp_override)
+                    if(lamp_override):  report_on("Manual override")
+                    else:               report_off("Manual override")
+                    lamp_manual_flag = False
+            else:
+                # auto mode
+                # read sensor & turn on lamp
+                if((lampctl_readMicAmp() and not lampctl_readAmbientLight()) or (lamp_remote_trig)):
+                    lamp_cnt = int(LAMP_DELAY / SENSOR_POLL_INTERVAL)
+                    lampctl_setLamp(True)
+                    report_on("Remote trigger" if lamp_remote_trig else "Sound captured")
+                    lamp_remote_trig = False
+                # lamp delay
+                if(lamp_cnt > 0):
+                    lamp_cnt -= 1
+                    if(lamp_cnt == 0): # lamp off
+                        lampctl_setLamp(False)
+                        report_off("Timeout")
 
 
             time.sleep(SENSOR_POLL_INTERVAL)

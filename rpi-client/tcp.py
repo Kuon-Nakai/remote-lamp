@@ -56,7 +56,11 @@ class TCPClient:
         buffer = b""
         try:
             while self._running:
-                data = self.sock.recv(1024) # type: ignore
+                try:
+                    data = self.sock.recv(1024) # type: ignore
+                except TimeoutError:
+                    # print("timeout...")
+                    continue
                 if not data:
                     break
                 buffer += data
@@ -72,7 +76,7 @@ class TCPClient:
                         # fallback: print raw
                         print('[tcp] Non-ControlMessage:', text)
         except Exception as e:
-            print('[tcp] Receive error:', e)
+            print('[tcp] Rx error:', e)
         finally:
             self._running = False
             print('[tcp] Disconnected from server')
@@ -94,7 +98,7 @@ class TCPClient:
             self.sock = None
 
 
-# Example usage
+#! Example usage, do NOT run unless for debugging
 if __name__ == '__main__':
     def handle_message(msg: ControlMessage):
         print('[received]', msg.to_dict())
@@ -102,8 +106,6 @@ if __name__ == '__main__':
     client = TCPClient('192.168.31.242', 9000, handle_message)
     client.connect()
     import time
-    # Send a test message
-    client.send(ControlMessage(command='PING', data=None, sender='client1'))
     # Keep running to receive messages
     try:
         while client._running:

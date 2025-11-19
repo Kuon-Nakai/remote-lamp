@@ -60,6 +60,7 @@ def main(addr: str|None = None):
         print("TCP server start failed with exception:\n" + str(e))
         
     print("[ 2/ 2] Starting Flask web server")
+    app.set_lamps_dict(lamps)
     app.run(host=addr if addr is not None else "0.0.0.0") # Flask defaults: open to all interfaces, port = 5000
 
     # Flask takes over execution from here
