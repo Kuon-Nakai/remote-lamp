@@ -7,6 +7,7 @@ from typing import Tuple, Any, Optional
 
 HOST_DEFAULT = '0.0.0.0'
 PORT_DEFAULT = 9000
+LOG_TX = True
 
 class ControlMessage:
     def __init__(self, command: str, data: Any = None):
@@ -23,6 +24,7 @@ class ControlMessage:
         return json.dumps(self.to_dict())
 
     def send(self, conn:socket.socket):
+        if(LOG_TX): print(f"TCP Tx << {self.command} [{self.data}]")
         conn.sendall((self.to_json() + '\n').encode())
 
     @staticmethod

@@ -39,16 +39,9 @@ def tcp_client_handler(conn:socket, addr:str):
                     text = line.decode(errors='ignore').strip()
                     if not text:
                         continue
-                    try:
-                        msg = tcp_server.ControlMessage.from_json(text)
-                        # Responses to Rx messages
-                        if msg.command.upper() == 'PING':
-                            resp = tcp_server.ControlMessage(command='PONG', data=None)
-                        else:
-                            resp = tcp_server.ControlMessage(command='ECHO', data=msg.to_dict())
-                    except Exception:
-                        resp = tcp_server.ControlMessage(command='ERROR', data='Invalid message')
-                    conn.sendall((resp.to_json() + '\n').encode())
+                    msg = tcp_server.ControlMessage.from_json(text)
+                    lamp.tcp_onMsgRx_handler(msg.command, msg.data)
+                    # conn.sendall((resp.to_json() + '\n').encode())
     except ConnectionResetError:
         print(f"[tcp_server] Connection reset by {addr}")
     except Exception as e:

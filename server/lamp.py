@@ -4,6 +4,8 @@ from tcp_server import ControlMessage
 from data_record import CSVDataSource, RecordEntry
 import threading
 
+LOG_RX = True
+
 class Lamp:
     conn:socket     # TCP connection
     name:str        # Display name
@@ -40,6 +42,7 @@ class Lamp:
         ControlMessage(command="CMD_TRIG").send(self.conn)
 
     def tcp_onMsgRx_handler(self, cmd:str, data:str):
+        if(LOG_RX): print(f"TCP RX >> {cmd} [{data}]")
         if(cmd == "ID"):
             self.name = data
         elif(cmd == "REP_ON"):

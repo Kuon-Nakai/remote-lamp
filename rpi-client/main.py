@@ -3,6 +3,7 @@ from lampctl import *
 import time
 
 #* Params
+DEVICE_ID = "lamp_01"
 SENSOR_POLL_INTERVAL = 0.2
 LAMP_DELAY = 5.0
 
@@ -18,6 +19,7 @@ def rxHandler(msg:ControlMessage):
     if(msg.command == "CMD_MODE"):     lamp_manual = msg.data == "manual"
     elif(msg.command == "CMD_SWITCH"): lamp_override = True if(msg.data == "on") else (False if(msg.data == "off") else lamp_override)
     elif(msg.command == "CMD_TRIG"):   lamp_remote_trig = True
+    elif(msg.command == "ID_REQ"):     client.send(ControlMessage(command="ID", data=DEVICE_ID))
 
 #* TCP Uplink connection
 client = TCPClient("192.168.31.242", 9000, rxHandler)
@@ -31,6 +33,8 @@ def report_off(note:str|None = None):
 #* RPi client entry point
 def main():
     global connected, lamp_cnt
+    print("Hardware init...")
+    lampctl_init()
     print("Connecting to server...", end="")
     if(client.connect() == False):
         print("CONNECTION FAILED")
