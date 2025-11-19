@@ -58,13 +58,15 @@ def tcp_client_handler(conn:socket, addr:str):
         print(f"[tcp_server] Disconnected: {addr}")
 
 def main(addr: str|None = None):
+    print("---- REMOTE LAMP SERVER ----")
     tcp_svr = tcp_server.TCPServer(host=addr if addr is not None else "0.0.0.0") # defaults: open to all interfaces, port = 9000
     try:
+        print("[ 1/ 2] Starting TCP server")
         tcp_svr.start(tcp_client_handler)
     except Exception as e:
         print("TCP server start failed with exception:\n" + str(e))
         
-    
+    print("[ 2/ 2] Starting Flask web server")
     app.run(host=addr if addr is not None else "0.0.0.0") # Flask defaults: open to all interfaces, port = 5000
 
     # Flask takes over execution from here
