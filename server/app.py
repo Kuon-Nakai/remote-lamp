@@ -40,11 +40,9 @@ def get_lamps():
                 'manual': lamp.manual,
                 'address': f"{addr[0]}:{addr[1]}" if addr[0] != 'unknown' else 'unknown',
                 # 'last_note': lamp.last_note if hasattr(lamp, 'last_note') else '',
-                # 'mic_state': lamp.mic_state if hasattr(lamp, 'mic_state') else None,
-                # 'ambient_light': lamp.ambient_light if hasattr(lamp, 'ambient_light') else None,
+                'mic_state': lamp.mic_state if hasattr(lamp, 'mic_state') else None,
+                'ambient_light': lamp.amb_light if hasattr(lamp, 'amb_light') else None,
                 'last_note': '',
-                'mic_state': None,
-                'ambient_light': None
             })
         except Exception as e:
             continue
@@ -90,7 +88,7 @@ def control_lamp(lamp_id):
             lamp.trigger()
             return jsonify({'status': 'ok', 'message': 'Trigger sent'})
         elif action == 'request_sensors':
-            # lamp.request_sensor_status()
+            lamp.sync_request(full_sync=False)
             return jsonify({'status': 'ok', 'message': 'Sensor status requested'})
         else:
             return jsonify({'error': 'Invalid action'}), 400

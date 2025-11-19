@@ -6,16 +6,14 @@ from typing import Any, Callable, Optional
 
 
 class ControlMessage:
-    def __init__(self, command: str, data: Any = None, sender: Optional[str] = None):
+    def __init__(self, command: str, data: Any = None):
         self.command = command
         self.data = data
-        self.sender = sender
 
     def to_dict(self):
         return {
             'command': self.command,
-            'data': self.data,
-            'sender': self.sender
+            'data': self.data
         }
 
     def to_json(self) -> str:
@@ -27,8 +25,7 @@ class ControlMessage:
         d = json.loads(s)
         return ControlMessage(
             command=d.get('command', ''),
-            data=d.get('data'),
-            sender=d.get('sender')
+            data=d.get('data')
         )
 
 

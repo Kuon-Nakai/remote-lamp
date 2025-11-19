@@ -14,6 +14,8 @@ class Lamp:
     override:bool   # Override state
     state:bool      # Lamp on/off
     dataSrc:CSVDataSource
+    mic_state:bool
+    amb_light:bool
 
     def __init__(self, conn:socket, data_source:CSVDataSource):
         self.conn = conn
@@ -32,24 +34,41 @@ class Lamp:
         if(self.conn is None): return
         ControlMessage(command="CMD_SWITCH", data="on" if on else "off").send(self.conn)
         ControlMessage(command="CMD_MODE", data="manual").send(self.conn)
+        self.sync_request(full_sync=True)
 
     def auto_mode(self):
         if(self.conn is None): return
         ControlMessage(command="CMD_MODE", data="auto").send(self.conn)
+        self.sync_request(full_sync=True)
 
     def trigger(self):
         if(self.conn is None): return
         ControlMessage(command="CMD_TRIG").send(self.conn)
 
+    def sync_request(self, full_sync:bool = False):
+        if(self.conn is None): return
+        ControlMessage(command="SYNC_REQ", data="full" if full_sync else None).send(self.conn)
+
     def tcp_onMsgRx_handler(self, cmd:str, data:str):
         if(LOG_RX): print(f"TCP RX >> {cmd} [{data}]")
         if(cmd == "ID"):
             self.name = data
+            self.sync_request(full_sync=True)
         elif(cmd == "REP_ON"):
             self.state = True
             self.dataSrc.insert(RecordEntry(event="state_on", note=data))
         elif(cmd == "REP_OFF"):
             self.state = False
             self.dataSrc.insert(RecordEntry(event="state_off", note=data))
-        # elif ...
+        elif(cmd == "SYNC"):
+            words = data.strip('\n').split(',')
+            if('on'     in words):  self.state = True
+            elif('off'  in words):  self.state = False
+            if('manual' in words):  self.manual = True
+            elif('auto' in words):  self.manual = False
+            if('mic_0'  in words):  self.mic_state = False
+            elif('mic_1'in words):  self.mic_state = True
+            if('amb_0'  in words):  self.amb_light = False
+            elif('amb_1'in words):  self.amb_light = True
+
         # todo

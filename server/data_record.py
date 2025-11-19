@@ -12,7 +12,7 @@ class RecordEntry:
     def __init__(self, event:str, note:str, timestamp:int|None = None) -> None:
         self.event = event
         self.note = note
-        self.timestamp = timestamp if(time is not None) else int(time.time()) # type: ignore
+        self.timestamp = timestamp if(timestamp is not None) else int(time.time()) # type: ignore
 
 class CSVDataSource:
     def __init__(self, file_path: str):
