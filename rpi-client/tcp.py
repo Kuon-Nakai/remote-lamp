@@ -45,7 +45,7 @@ class TCPClient:
             print("Connection failed: refused by server")
             return False
         self._running = True
-        self._recv_thread = threading.Thread(target=self._recv_loop, daemon=True)
+        self._recv_thread = threading.Thread(name="tcp-client-daemon", target=self._recv_loop, daemon=True)
         self._recv_thread.start()
         return True
 

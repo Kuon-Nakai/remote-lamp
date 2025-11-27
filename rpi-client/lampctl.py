@@ -1,18 +1,69 @@
 # Lamp hardware controller
 
 import RPi.GPIO as GPIO
+from collections import deque
+from adc122s051 import ADC122S051
+from time import time
+from threading import Thread
 
 OUTPUT_PIN = 18
 MIC_INPUT_PIN = 4
 OPT_INPUT_PIN = 5 # todo
 
+ADC_PRESENT = True
+ADC_REC_LEN = 128
+ADC_DATARATE = 20
+ADC_OVERSAMPLE = 50
+AMB_USE_ADC = True
+AMB_ADC_THR = 0x0800
+
+adc_records:list[deque[tuple[float, int]]] # len = 2
+hadc:ADC122S051
+amb_state:bool #! Do NOT directly read - use getAmbState() instead!
+
+_handler_run = True
+def _adc_dataHandler():
+    global amb_state
+    while(_handler_run):
+        ch1, ch2 = hadc.qValues.get()
+        timestamp = time()
+        adc_records[0].append((timestamp, ch1))
+        adc_records[1].append((timestamp, ch2))
+        if(AMB_USE_ADC and hadc.alarm_ch2.is_set()):
+            amb_state = True
+
 def lampctl_init():
+    global adc_records, hadc, ADC_PRESENT, AMB_USE_ADC
     GPIO.setmode(GPIO.BCM)
     GPIO.setup(OUTPUT_PIN, GPIO.OUT, initial=0)
     GPIO.setup(MIC_INPUT_PIN, GPIO.IN, GPIO.PUD_DOWN)
     GPIO.setup(OPT_INPUT_PIN, GPIO.IN, GPIO.PUD_DOWN)
+    if(ADC_PRESENT):
+        hadc = ADC122S051(spiPort=0, spiDevice=0, watchdog_ch2=AMB_ADC_THR, avg_len=ADC_OVERSAMPLE)
+        if(not hadc.test_connection()):
+            print("[lampctl] ADC connection test failed - ditching ADC")
+            ADC_PRESENT = False
+            AMB_USE_ADC = False
+        else:
+            adc_records = [deque(maxlen=ADC_REC_LEN), deque(maxlen=ADC_REC_LEN)]
+            print("[lampctl] Starting ADC & data handler daemon...", end="")
+            Thread(name="adc-data-handler", target=_adc_dataHandler, daemon=True).start()
+            print("[1]", end="")
+            hadc.startDaemon(sampleRate=ADC_DATARATE * ADC_OVERSAMPLE)
+            print("[2] - done!")
+    print("[lampctl] hardware support init complete!")
+
+def getAmbState():
+    global amb_state
+    state = amb_state
+    amb_state = False
+    return state
 
 def lampctl_deinit():
+    global _handler_run
+    if(ADC_PRESENT):
+        hadc.deinit()
+        _handler_run = False
     GPIO.cleanup()
 
 def lampctl_setLamp(enable:bool=True):
@@ -22,7 +73,9 @@ def lampctl_readMicAmp() -> bool:
     return GPIO.input(MIC_INPUT_PIN)
 
 def lampctl_readAmbientLight() -> bool:
+    if(AMB_USE_ADC):
+        return getAmbState()
     return GPIO.input(OPT_INPUT_PIN)
 
-if __name__ == "__main__":
-    lampctl_init()
+# if __name__ == "__main__":
+#     lampctl_init()

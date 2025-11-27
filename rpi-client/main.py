@@ -1,6 +1,7 @@
 from tcp import *
 from lampctl import *
 import time
+import argparse
 
 #* Params
 DEVICE_ID = "lamp_01"
@@ -49,6 +50,25 @@ def report_off(note:str|None = None):
 #* RPi client entry point
 def main():
     global connected, lamp_cnt, lamp_manual_flag, lamp_manual, lamp_override, lamp_remote_trig, mic, amb
+    parser = argparse.ArgumentParser(description="RPi Lamp Client")
+    parser.add_argument("-a", action="store_true", help="Enable ADC if possible")
+    parser.add_argument("-u", action="store_true", help="Use ADC data for ambient light sensing")
+    parser.add_argument("-r", type=int, default=None, help="ADC update data rate /Hz")
+    parser.add_argument("-o", type=int, default=None, help="ADC oversampling ratio")
+    args = parser.parse_args()
+
+    # Update lampctl.py constants
+    import lampctl
+    if args.a:
+        lampctl.ADC_PRESENT = True
+    else:
+        lampctl.ADC_PRESENT = False
+    lampctl.AMB_USE_ADC = args.u
+    if args.r is not None:
+        lampctl.ADC_DATARATE = args.r
+    if args.o is not None:
+        lampctl.ADC_OVERSAMPLE = args.o
+
     print("Hardware init...")
     lampctl_init()
     print("Connecting to server...", end="")
@@ -98,6 +118,13 @@ def main():
         return
 
 if(__name__ == "__main__"):
+    """
+    Accepted flags:
+    -a          Enable ADC if possible
+    -u          Use ADC data instead of digital input for ambient light sensing, if ADC available
+    -r <rate>   ADC update data rate /Hz
+    -o <ovsmpl> ADC oversampling ratio
+    """
     main()
 
 
