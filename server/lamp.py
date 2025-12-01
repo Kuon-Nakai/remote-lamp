@@ -3,6 +3,8 @@ from socket import socket
 from tcp_server import ControlMessage
 from data_record import CSVDataSource, RecordEntry
 import threading
+import json
+from collections import deque
 
 LOG_RX = True
 
@@ -16,6 +18,8 @@ class Lamp:
     dataSrc:CSVDataSource
     mic_state:bool
     amb_light:bool
+    adc1q:deque[tuple[float, int]]
+    adc2q:deque[tuple[float, int]]
 
     def __init__(self, conn:socket, data_source:CSVDataSource):
         self.conn = conn
@@ -25,6 +29,8 @@ class Lamp:
         self.override = False
         self.state = False
         self.dataSrc = data_source
+        self.adc1q = deque()
+        self.adc2q = deque()
 
     def id_request(self):
         if(self.conn is None):  return None
@@ -49,7 +55,7 @@ class Lamp:
         if(self.conn is None): return
         ControlMessage(command="SYNC_REQ", data="full" if full_sync else None).send(self.conn)
 
-    def tcp_onMsgRx_handler(self, cmd:str, data:str):
+    def tcp_onMsgRx_handler(self, cmd:str, data):
         if(LOG_RX): print(f"TCP RX >> {cmd} [{data}]")
         if(cmd == "ID"):
             self.name = data
@@ -70,5 +76,10 @@ class Lamp:
             elif('mic_1'in words):  self.mic_state = True
             if('amb_0'  in words):  self.amb_light = False
             elif('amb_1'in words):  self.amb_light = True
+        elif(cmd == "ADC_DATA_1"):
+            # data:list[tuple[float, int]]
+            self.adc1q.extend(data)
+        elif(cmd == "ADC_DATA_2"):
+            # data:list[tuple[float, int]]
+            self.adc2q.extend(data)
 
-        # todo

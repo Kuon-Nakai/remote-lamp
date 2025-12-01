@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 from socket import socket
 from os import _exit
 import app
@@ -45,7 +46,7 @@ def tcp_client_handler(conn:socket, addr:str):
     except ConnectionResetError:
         print(f"[tcp_server] Connection reset by {addr}")
     except Exception as e:
-        print(f"[tcp_server] Error with {addr}: {e}")
+        print(f"[tcp_server] Error with {addr}:", e)
     finally:
         lamp.connected = False
         print(f"[tcp_server] Disconnected: {addr}")

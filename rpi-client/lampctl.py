@@ -19,18 +19,18 @@ AMB_ADC_THR = 0x0800
 
 adc_records:list[deque[tuple[float, int]]] # len = 2
 hadc:ADC122S051
-amb_state:bool #! Do NOT directly read - use getAmbState() instead!
+_amb_state:bool = False #! Do NOT directly read - use getAmbState() instead!
 
 _handler_run = True
 def _adc_dataHandler():
-    global amb_state
+    global _amb_state
     while(_handler_run):
         ch1, ch2 = hadc.qValues.get()
         timestamp = time()
         adc_records[0].append((timestamp, ch1))
         adc_records[1].append((timestamp, ch2))
         if(AMB_USE_ADC and hadc.alarm_ch2.is_set()):
-            amb_state = True
+            _amb_state = True
 
 def lampctl_init():
     global adc_records, hadc, ADC_PRESENT, AMB_USE_ADC
@@ -39,7 +39,7 @@ def lampctl_init():
     GPIO.setup(MIC_INPUT_PIN, GPIO.IN, GPIO.PUD_DOWN)
     GPIO.setup(OPT_INPUT_PIN, GPIO.IN, GPIO.PUD_DOWN)
     if(ADC_PRESENT):
-        hadc = ADC122S051(spiPort=0, spiDevice=0, watchdog_ch2=AMB_ADC_THR, avg_len=ADC_OVERSAMPLE)
+        hadc = ADC122S051(spiPort=0, spiDevice=0, watchdog_ch2=AMB_ADC_THR, avg_len=ADC_OVERSAMPLE, ch1_mode="vpp", ch2_mode="direct")
         if(not hadc.test_connection()):
             print("[lampctl] ADC connection test failed - ditching ADC")
             ADC_PRESENT = False
@@ -54,9 +54,9 @@ def lampctl_init():
     print("[lampctl] hardware support init complete!")
 
 def getAmbState():
-    global amb_state
-    state = amb_state
-    amb_state = False
+    global _amb_state
+    state = _amb_state
+    _amb_state = False
     return state
 
 def lampctl_deinit():

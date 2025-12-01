@@ -2,6 +2,7 @@ import spidev as spi
 import threading
 from queue import Queue
 from time import sleep
+from typing import Literal
 
 class ADC122S051:
     ch1:int
@@ -13,7 +14,7 @@ class ADC122S051:
     qValues:Queue[tuple[int, int]]
 
     def __init__(self, spiPort:int, spiDevice:int, watchdog_ch1:int = 0xFFFF, watchdog_ch2:int = 0xFFFF,
-                 avg_len:int = 1, qlen:int = 64):
+                 avg_len:int = 1, qlen:int = 64, ch1_mode:Literal['direct', 'vpp'] = 'direct', ch2_mode:Literal['direct', 'vpp'] = 'direct'):
         self._hspi = spi.SpiDev()
         self._hspi.open(spiPort, spiDevice)
         # self._hspi.bits_per_word = 16 #* Not supported
@@ -27,6 +28,7 @@ class ADC122S051:
         self.qValues = Queue(maxsize=qlen)
         self._avgBuf1 = [0] * avg_len
         self._avgBuf2 = [0] * avg_len
+        self._modes = (ch1_mode, ch2_mode)
     
     def deinit(self):
         if(self._running):
@@ -69,8 +71,20 @@ class ADC122S051:
             self._avgBuf1[cnt] = self.ch1
             self._avgBuf2[cnt] = self.ch2
             if(cnt == 0):
+                vch1:int
+                vch2:int
+                if(self._modes[0] == "direct"):
+                    vch1 = int(sum(self._avgBuf1) / self.avg_len)
+                elif(self._modes[0] == "vpp"):
+                    vch1 = int(max(self._avgBuf1) - min(self._avgBuf1))
+
+                if(self._modes[1] == "direct"):
+                    vch2 = int(sum(self._avgBuf2) / self.avg_len)
+                elif(self._modes[1] == "vpp"):
+                    vch2 = int(max(self._avgBuf2) - min(self._avgBuf2))
+
                 # ! Warning - raises error if q full
-                self.qValues.put_nowait((int(sum(self._avgBuf1) / self.avg_len), int(sum(self._avgBuf2) / self.avg_len)))
+                self.qValues.put_nowait((vch1, vch2))
                 cnt = self.avg_len
             sleep(self._delay)
 

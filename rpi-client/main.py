@@ -1,5 +1,5 @@
 from tcp import *
-from lampctl import *
+import lampctl
 import time
 import argparse
 
@@ -47,9 +47,15 @@ def report_on(note:str|None = None):
 def report_off(note:str|None = None):
     if(connected): client.send(ControlMessage("REP_OFF", note))
 
+def report_adc(data_1:list[tuple[float, int]], data_2:list[tuple[float, int]]):
+    if(connected): 
+        client.send(ControlMessage("ADC_DATA_1", data_1))
+        client.send(ControlMessage("ADC_DATA_2", data_2))
+
 #* RPi client entry point
 def main():
-    global connected, lamp_cnt, lamp_manual_flag, lamp_manual, lamp_override, lamp_remote_trig, mic, amb
+    global connected, lamp_cnt, lamp_manual_flag, lamp_manual, lamp_override, lamp_remote_trig, mic, amb, \
+            ADC_PRESENT, AMB_USE_ADC, ADC_DATARATE, ADC_OVERSAMPLE, adc_records
     parser = argparse.ArgumentParser(description="RPi Lamp Client")
     parser.add_argument("-a", action="store_true", help="Enable ADC if possible")
     parser.add_argument("-u", action="store_true", help="Use ADC data for ambient light sensing")
@@ -58,19 +64,18 @@ def main():
     args = parser.parse_args()
 
     # Update lampctl.py constants
-    import lampctl
     if args.a:
-        lampctl.ADC_PRESENT = True
+        ADC_PRESENT = True
     else:
-        lampctl.ADC_PRESENT = False
-    lampctl.AMB_USE_ADC = args.u
+        ADC_PRESENT = False
+    AMB_USE_ADC = args.u
     if args.r is not None:
-        lampctl.ADC_DATARATE = args.r
+        ADC_DATARATE = args.r
     if args.o is not None:
-        lampctl.ADC_OVERSAMPLE = args.o
+        ADC_OVERSAMPLE = args.o
 
     print("Hardware init...")
-    lampctl_init()
+    lampctl.lampctl_init()
     print("Connecting to server...", end="")
     if(client.connect() == False):
         print("CONNECTION FAILED")
@@ -78,15 +83,16 @@ def main():
     else:
         print("SUCCESS")
         connected = True
-    
+
+    #* Main loop
     try:
         while(True):
-            mic = lampctl_readMicAmp()
-            amb = lampctl_readAmbientLight()
+            mic = lampctl.lampctl_readMicAmp()
+            amb = lampctl.lampctl_readAmbientLight()
             if(lamp_manual):
                 # lamp is in manual mode
                 if(lamp_manual_flag):
-                    lampctl_setLamp(lamp_override)
+                    lampctl.lampctl_setLamp(lamp_override)
                     lamp_state = lamp_override
                     if(lamp_override):  report_on("Manual override")
                     else:               report_off("Manual override")
@@ -96,7 +102,7 @@ def main():
                 # read sensor & turn on lamp
                 if((mic and not amb) or (lamp_remote_trig)):
                     lamp_cnt = int(LAMP_DELAY / SENSOR_POLL_INTERVAL)
-                    lampctl_setLamp(True)
+                    lampctl.lampctl_setLamp(True)
                     report_on("Remote trigger" if lamp_remote_trig else "Sound captured")
                     lamp_state = True
                     lamp_remote_trig = False
@@ -104,17 +110,21 @@ def main():
                 if(lamp_cnt > 0):
                     lamp_cnt -= 1
                     if(lamp_cnt == 0): # lamp off
-                        lampctl_setLamp(False)
+                        lampctl.lampctl_setLamp(False)
                         lamp_state = False
                         report_off("Timeout")
 
+            if(ADC_PRESENT and len(lampctl.adc_records[0]) > 0):
+                    report_adc(list(lampctl.adc_records[0]), list(lampctl.adc_records[1]))
+                    lampctl.adc_records[0].clear()
+                    lampctl.adc_records[1].clear()
 
             time.sleep(SENSOR_POLL_INTERVAL)
     except KeyboardInterrupt:
         print("Exiting...")
         client.close()
         connected = False
-        lampctl_deinit()
+        lampctl.lampctl_deinit()
         return
 
 if(__name__ == "__main__"):
