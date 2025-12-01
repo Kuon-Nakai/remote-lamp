@@ -18,8 +18,7 @@ class ADC122S051:
         self._hspi.open(spiPort, spiDevice)
         # self._hspi.bits_per_word = 16 #* Not supported
         self._hspi.max_speed_hz = 8_000_000 # Fsck = 8 MHz
-        self._hspi.mode = 0 # CPOL = 0, CPHA = 0
-        self._hspi.open(spiPort, spiDevice)
+        self._hspi.mode = 3 # CPOL = 1, CPHA = 1
         self.awd_ch1 = watchdog_ch1
         self.awd_ch2 = watchdog_ch2
         self.alarm_ch1 = threading.Event()
@@ -39,7 +38,8 @@ class ADC122S051:
     def test_connection(self) -> bool:
         try:
             resp:list[int] = self._hspi.xfer2([0x00, 0x00]) # type: ignore
-            if((resp[0] == 0x00 and resp[1] == 0x00) or ((resp[0] & 0xF0) != 0x00)):
+            # if((resp[0] == 0x00 and resp[1] == 0x00) or ((resp[0] & 0xF0) != 0x00)):
+            if((resp[0] & 0xF0) != 0x00):
                 raise ValueError(f"Response invalid ({resp})")
         except (IOError, OSError, ValueError) as e:
             print("ADC122S051 SPI connection test FAILED:", e)
@@ -47,7 +47,7 @@ class ADC122S051:
         return True
 
     def once_2ch(self) -> tuple[int, int]:
-        resp:list[int] = self._hspi.xfer2([0x00, 0x80, 0x00, 0x00]) # type: ignore
+        resp:list[int] = self._hspi.xfer2([0x08, 0x00, 0x00, 0x00]) # type: ignore
         self.ch1 = (resp[0] << 8) | resp[1]
         self.ch2 = (resp[2] << 8) | resp[3]
         return (self.ch1, self.ch2)
