@@ -15,6 +15,7 @@ class ADC122S051:
     def __init__(self, spiPort:int, spiDevice:int, watchdog_ch1:int = 0xFFFF, watchdog_ch2:int = 0xFFFF,
                  avg_len:int = 1, qlen:int = 64):
         self._hspi = spi.SpiDev()
+        self._hspi.open(spiPort, spiDevice)
         # self._hspi.bits_per_word = 16 #* Not supported
         self._hspi.max_speed_hz = 8_000_000 # Fsck = 8 MHz
         self._hspi.mode = 0 # CPOL = 0, CPHA = 0
@@ -38,9 +39,9 @@ class ADC122S051:
     def test_connection(self) -> bool:
         try:
             resp:list[int] = self._hspi.xfer2([0x00, 0x00]) # type: ignore
-            if((resp[0] == 0x00 and resp[1] == 0x00) or ((resp[0] | 0xF0) != 0x00)):
+            if((resp[0] == 0x00 and resp[1] == 0x00) or ((resp[0] & 0xF0) != 0x00)):
                 raise ValueError(f"Response invalid ({resp})")
-        except (IOError, OSError) as e:
+        except (IOError, OSError, ValueError) as e:
             print("ADC122S051 SPI connection test FAILED:", e)
             return False
         return True
@@ -78,5 +79,6 @@ if __name__ == "__main__":
     if(not dev.test_connection()):
         print("Please check hardware connection")
         exit()
-    print("Read both channels:", dev.once_2ch())
+    print("Connection to ADC122S051 good")
+    print("Read both channels:", dev.once_2ch(), "/4095")
 
