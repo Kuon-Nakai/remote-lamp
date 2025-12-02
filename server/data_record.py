@@ -1,5 +1,6 @@
 import time
 import os
+from typing import Optional, List
 
 class RecordEntry:
     event:str
@@ -9,7 +10,7 @@ class RecordEntry:
     def __str__(self):
         return ','.join([str(self.timestamp), self.event, self.note])
     
-    def __init__(self, event:str, note:str, timestamp:int|None = None) -> None:
+    def __init__(self, event:str, note:str, timestamp:Optional[int] = None) -> None:
         self.event = event
         self.note = note
         self.timestamp = timestamp if(timestamp is not None) else int(time.time()) # type: ignore
@@ -24,7 +25,7 @@ class CSVDataSource:
         with open(self.file_path, 'a', encoding='utf-8') as f:
             f.write(str(entry) + '\n')
 
-    def read(self, n: int) -> list[RecordEntry]:
+    def read(self, n: int) -> List[RecordEntry]:
         records = []
         with open(self.file_path, 'r', encoding='utf-8') as f:
             lines = f.readlines()[-n:]

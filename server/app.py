@@ -2,16 +2,24 @@ from flask import Flask, render_template, jsonify, request
 from typing import Dict, Optional, Any
 from socket import socket
 from lamp import Lamp
+from data_record import CSVDataSource, RecordEntry  # 添加：导入数据记录模块，用于读取操作记录
 
 app = Flask(__name__)
 
 # Reference to lamps dictionary from main.py
 _lamps_dict: Optional[Dict[socket, Lamp]] = None
+# 添加：数据源引用，用于读取操作记录
+_data_src: Optional[CSVDataSource] = None
 
 def set_lamps_dict(lamps_dict: Dict[socket, Lamp]):
     """Set the lamps dictionary reference from main.py"""
     global _lamps_dict
     _lamps_dict = lamps_dict
+
+def set_data_source(data_src: CSVDataSource):
+    """设置数据源引用，用于读取操作记录"""
+    global _data_src
+    _data_src = data_src
 
 @app.route('/')
 def index():
@@ -32,6 +40,27 @@ def get_lamps():
         try:
             # Get connection address info
             addr = conn.getpeername() if hasattr(conn, 'getpeername') else ('unknown', 0)
+            
+            # 获取最新的 ADC 数据（模拟电压值）
+            # adc1q 存储声音传感器数据，adc2q 存储光线传感器数据
+            # 数据格式为 tuple[float, int]，其中 float 是时间戳，int 是ADC原始读数
+            # ADC配置：12位ADC，最大值4095，参考电压3.3V
+            ADC_MAX_VALUE = 4095  # 12位ADC最大值
+            ADC_REF_VOLTAGE = 3.3  # 参考电压（V）
+            
+            adc1_value = None  # 声音传感器电压值
+            adc2_value = None  # 光线传感器电压值
+            if hasattr(lamp, 'adc1q') and len(lamp.adc1q) > 0:
+                # 获取队列中最后一个值（最新的）
+                # tuple[0] = float (时间戳)
+                # tuple[1] = int (ADC原始读数，0-4095)
+                adc_raw = lamp.adc1q[-1][1]  # 取 tuple 中的第二个元素（ADC原始读数）
+                # 转换为电压值：电压 = (ADC值 / 4095) * 3.3
+                adc1_value = (adc_raw / ADC_MAX_VALUE) * ADC_REF_VOLTAGE
+            if hasattr(lamp, 'adc2q') and len(lamp.adc2q) > 0:
+                adc_raw = lamp.adc2q[-1][1]  # 取 tuple 中的第二个元素（ADC原始读数）
+                adc2_value = (adc_raw / ADC_MAX_VALUE) * ADC_REF_VOLTAGE
+            
             lamps_list.append({
                 'id': id(conn),  # Use connection object id as identifier
                 'name': lamp.name if lamp.name else f"Lamp-{addr[0]}",
@@ -39,9 +68,10 @@ def get_lamps():
                 'state': lamp.state,
                 'manual': lamp.manual,
                 'address': f"{addr[0]}:{addr[1]}" if addr[0] != 'unknown' else 'unknown',
-                # 'last_note': lamp.last_note if hasattr(lamp, 'last_note') else '',
                 'mic_state': lamp.mic_state if hasattr(lamp, 'mic_state') else None,
                 'ambient_light': lamp.amb_light if hasattr(lamp, 'amb_light') else None,
+                'adc1_value': adc1_value,  # 添加：声音传感器电压值
+                'adc2_value': adc2_value,  # 添加：光线传感器电压值
                 'last_note': '',
             })
         except Exception as e:
@@ -94,6 +124,27 @@ def control_lamp(lamp_id):
             return jsonify({'error': 'Invalid action'}), 400
     except Exception as e:
         return jsonify({'error': str(e)}), 500
+
+@app.route('/api/lamp/<int:lamp_id>/records', methods=['GET'])
+def get_lamp_records(lamp_id):
+    """获取指定设备的最近操作记录"""
+    if _data_src is None:
+        return jsonify({'records': []})
+    
+    # 从查询参数获取要读取的记录数量，默认10条
+    n = request.args.get('n', 10, type=int)
+    records = _data_src.read(n)
+    
+    # 将记录转换为字典格式返回
+    records_list = []
+    for record in records:
+        records_list.append({
+            'event': record.event,      # 事件类型（如 state_on, state_off）
+            'note': record.note,        # 备注信息
+            'timestamp': record.timestamp,  # 时间戳（Unix时间）
+        })
+    
+    return jsonify({'records': records_list})
 
 def run(host:str = '0.0.0.0', port:int = 5000):
     app.run(host, port, debug=False, use_reloader=False)

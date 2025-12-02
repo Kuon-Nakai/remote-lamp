@@ -4,6 +4,30 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Remote LAMP - 控制面板</title>
+    <!-- 添加：Chart.js 图表库 CDN，用于绘制动态曲线图 -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <!-- 添加：Chart.js加载检查脚本 -->
+    <script>
+      // 检查Chart.js是否加载，如果未加载则尝试备用CDN
+      window.addEventListener('DOMContentLoaded', function() {
+        setTimeout(function() {
+          if (typeof Chart === 'undefined') {
+            console.warn('Chart.js 主CDN加载失败，尝试备用CDN...');
+            const script = document.createElement('script');
+            script.src = 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js';
+            script.onload = function() {
+              console.log('Chart.js 备用CDN加载成功');
+            };
+            script.onerror = function() {
+              console.error('所有Chart.js CDN都加载失败，图表功能不可用');
+            };
+            document.head.appendChild(script);
+          } else {
+            console.log('Chart.js 主CDN加载成功');
+          }
+        }, 1000);
+      });
+    </script>
     <style>
       * {
         margin: 0;
@@ -83,7 +107,8 @@
 
       .lamps-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+        /* 修改：将卡片最小宽度从350px增加到700px，以容纳左右两栏布局 */
+        grid-template-columns: repeat(auto-fill, minmax(700px, 1fr));
         gap: 25px;
         margin-bottom: 30px;
       }
@@ -94,6 +119,133 @@
         padding: 25px;
         box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
         transition: transform 0.3s, box-shadow 0.3s;
+        /* 添加：使用flex布局实现左右两栏 */
+        display: flex;
+        gap: 25px;  /* 左右两栏之间的间距 */
+      }
+
+      /* 添加：左栏样式 - 显示设备基本信息和控制按钮 */
+      .lamp-card-left {
+        flex: 1 1 0;  /* 左栏占一半宽度，确保与右栏完全一致 */
+        min-width: 0;  /* 防止内容溢出 */
+        display: flex;
+        flex-direction: column;
+        /* 添加：增加左侧内容间距，使高度与右侧匹配 */
+        gap: 15px;
+      }
+
+      /* 添加：右栏样式 - 显示传感器数值和操作记录 */
+      .lamp-card-right {
+        flex: 1 1 0;  /* 右栏占一半宽度，确保与左栏完全一致 */
+        min-width: 0;  /* 防止内容溢出 */
+        display: flex;
+        flex-direction: column;
+        gap: 20px;  /* 右栏内部元素之间的间距 */
+      }
+
+      /* 添加：传感器数值显示区域样式 */
+      .sensor-values {
+        background: rgba(102, 126, 234, 0.1);  /* 淡紫色背景 */
+        border-radius: 10px;
+        padding: 15px;
+      }
+
+      .sensor-values h3 {
+        color: #667eea;
+        font-size: 1em;
+        margin-bottom: 15px;
+        border-bottom: 2px solid #667eea;
+        padding-bottom: 8px;
+      }
+
+      /* 添加：图表容器样式 - 用于显示传感器数值的动态曲线图 */
+      .sensor-chart-container {
+        margin-top: 15px;
+        position: relative;
+        height: 200px;  /* 图表高度，可根据需要调整 */
+        width: 100%;
+        background: rgba(255, 255, 255, 0.5);  /* 半透明白色背景 */
+        border-radius: 8px;
+        padding: 10px;
+        /* 添加：确保容器有明确的尺寸，防止图表消失 */
+        min-height: 200px;
+        overflow: hidden;  /* 防止内容溢出 */
+      }
+      
+      /* 添加：canvas元素样式，确保正确显示 */
+      .sensor-chart-container canvas {
+        display: block !important;  /* 强制显示 */
+        width: 100% !important;
+        height: 100% !important;
+        max-width: 100%;
+        max-height: 100%;
+      }
+
+      /* 添加：单个传感器数值项样式 */
+      .sensor-value-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 12px;
+        padding: 8px;
+        background: rgba(255, 255, 255, 0.7);
+        border-radius: 6px;
+      }
+
+      .sensor-value-label {
+        font-weight: 600;
+        color: #333;
+      }
+
+      .sensor-value-number {
+        font-size: 1.2em;
+        font-weight: bold;
+        color: #667eea;
+      }
+
+      /* 添加：操作记录区域样式 */
+      .records-section {
+        background: rgba(255, 255, 255, 0.5);
+        border-radius: 10px;
+        padding: 15px;
+        max-height: 300px;  /* 限制最大高度 */
+        overflow-y: auto;  /* 超出部分可滚动 */
+      }
+
+      .records-section h3 {
+        color: #667eea;
+        font-size: 1em;
+        margin-bottom: 15px;
+        border-bottom: 2px solid #667eea;
+        padding-bottom: 8px;
+      }
+
+      /* 添加：单条操作记录项样式 */
+      .record-item {
+        padding: 8px;
+        margin-bottom: 8px;
+        background: rgba(255, 255, 255, 0.8);
+        border-radius: 6px;
+        border-left: 3px solid #667eea;  /* 左侧彩色边框 */
+        font-size: 0.9em;
+      }
+
+      .record-event {
+        font-weight: 600;
+        color: #333;
+        margin-bottom: 4px;
+      }
+
+      .record-note {
+        color: #666;
+        font-size: 0.85em;
+        font-style: italic;
+      }
+
+      .record-time {
+        color: #999;
+        font-size: 0.8em;
+        margin-top: 4px;
       }
 
       .lamp-card:hover {
@@ -168,10 +320,15 @@
         margin-bottom: 20px;
         color: #666;
         font-size: 0.9em;
+        /* 添加：增加左侧信息区域的高度 */
+        flex: 1;  /* 让信息区域占据更多空间 */
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;  /* 内容均匀分布 */
       }
 
       .lamp-info-item {
-        margin-bottom: 8px;
+        margin-bottom: 12px;  /* 增加间距，从8px改为12px */
       }
 
       .control-buttons {
@@ -179,6 +336,8 @@
         grid-template-columns: repeat(2, 1fr);
         gap: 10px;
         margin-bottom: 15px;
+        /* 添加：确保按钮区域有足够高度 */
+        margin-top: auto;  /* 将按钮推到底部 */
       }
 
       .btn {
@@ -341,6 +500,13 @@
 
     <script>
       let refreshInterval;
+      
+      // 添加：存储每个设备的图表实例和历史数据
+      // 结构：{lampId: {chart: Chart实例, data: {adc1: [], adc2: [], labels: []}}}
+      const chartInstances = {};
+      
+      // 添加：图表最多显示的数据点数量，超过此数量会自动删除最旧的数据
+      const MAX_DATA_POINTS = 20;
 
       // 显示提示消息
       function showToast(message, type = 'success') {
@@ -388,8 +554,274 @@
         }
       }
 
-      // 渲染灯卡片
-      function renderLampCard(lamp) {
+      // 添加：获取指定设备的操作记录
+      async function fetchRecords(lampId) {
+        try {
+          const response = await fetch(`/api/lamp/${lampId}/records?n=10`);  // 获取最近10条记录
+          const data = await response.json();
+          return data.records || [];
+        } catch (error) {
+          console.error('获取操作记录失败:', error);
+          return [];
+        }
+      }
+
+      // 添加：格式化时间戳为可读时间
+      function formatTimestamp(timestamp) {
+        const date = new Date(timestamp * 1000);  // 将Unix时间戳转换为毫秒
+        return date.toLocaleString('zh-CN');  // 格式化为中文本地时间
+      }
+
+      // 添加：初始化或更新图表 - 为每个设备创建或更新动态曲线图
+      function updateChart(lampId, adc1Value, adc2Value) {
+        // 检查 Chart.js 是否已加载
+        if (typeof Chart === 'undefined') {
+          console.error('Chart.js 未加载，请检查网络连接或CDN');
+          return;
+        }
+        
+        console.log(`updateChart 被调用: lampId=${lampId}, adc1=${adc1Value}, adc2=${adc2Value}`);
+        
+        // 如果图表不存在，创建新图表
+        if (!chartInstances[lampId]) {
+          const canvas = document.getElementById(`chart-${lampId}`);
+          if (!canvas) {
+            console.warn(`Canvas元素 chart-${lampId} 不存在，跳过图表创建`);
+            return;  // 如果canvas元素不存在，跳过（可能DOM还未渲染）
+          }
+
+          // 确保canvas有正确的尺寸
+          const container = canvas.parentElement;
+          if (container) {
+            const containerWidth = container.clientWidth - 20;  // 减去padding
+            const containerHeight = container.clientHeight - 20;
+            canvas.width = containerWidth;
+            canvas.height = containerHeight;
+            console.log(`设置canvas尺寸: ${canvas.width}x${canvas.height}，容器尺寸: ${container.clientWidth}x${container.clientHeight}`);
+          }
+          
+          console.log(`开始创建图表 ${lampId}，canvas尺寸: ${canvas.width}x${canvas.height}`);
+          const ctx = canvas.getContext('2d');
+          
+          try {
+            // 创建Chart.js图表实例
+            chartInstances[lampId] = {
+            chart: new Chart(ctx, {
+              type: 'line',  // 折线图类型
+              data: {
+                labels: [],  // X轴标签（时间）
+                datasets: [
+                  {
+                    label: '🎤 声音传感器 (V)',  // 数据集标签
+                    data: [],  // 数据点数组
+                    borderColor: 'rgb(102, 126, 234)',  // 线条颜色（紫色）
+                    backgroundColor: 'rgba(102, 126, 234, 0.1)',  // 填充颜色（半透明紫色）
+                    tension: 0.4,  // 曲线平滑度（0-1，值越大越平滑）
+                    fill: true,  // 填充曲线下方区域
+                    pointRadius: 3,  // 数据点半径（增大以便更好显示）
+                    pointHoverRadius: 5,  // 鼠标悬停时数据点半径
+                    borderWidth: 2,  // 线条宽度（确保可见）
+                    pointBorderWidth: 1,  // 数据点边框宽度
+                  },
+                  {
+                    label: '💡 光线传感器 (V)',  // 第二个数据集标签
+                    data: [],
+                    borderColor: 'rgb(255, 152, 0)',  // 线条颜色（橙色）
+                    backgroundColor: 'rgba(255, 152, 0, 0.1)',  // 填充颜色（半透明橙色）
+                    tension: 0.4,
+                    fill: true,
+                    pointRadius: 3,  // 数据点半径（增大以便更好显示）
+                    pointHoverRadius: 5,
+                    borderWidth: 2,  // 线条宽度（确保可见）
+                    pointBorderWidth: 1,
+                  }
+                ]
+              },
+              options: {
+                responsive: true,  // 响应式布局
+                maintainAspectRatio: false,  // 不保持宽高比，使用容器大小
+                resizeDelay: 0,  // 立即响应尺寸变化
+                animation: false,  // 禁用动画，提高性能和稳定性
+                plugins: {
+                  legend: {
+                    display: true,  // 显示图例
+                    position: 'top',  // 图例位置
+                    labels: {
+                      font: {
+                        size: 11  // 图例字体大小
+                      },
+                      usePointStyle: true,  // 使用点样式而不是矩形
+                    }
+                  },
+                  tooltip: {
+                    mode: 'index',  // 工具提示模式：显示所有数据集的值
+                    intersect: false,  // 不要求鼠标精确指向数据点
+                  }
+                },
+                scales: {
+                  x: {
+                    display: true,  // 显示X轴
+                    title: {
+                      display: true,
+                      text: '时间'  // X轴标题
+                    },
+                    ticks: {
+                      maxTicksLimit: 10,  // 最多显示10个时间标签
+                      font: {
+                        size: 9  // 标签字体大小
+                      }
+                    }
+                  },
+                  y: {
+                    display: true,  // 显示Y轴
+                    title: {
+                      display: true,
+                      text: '电压 (V)'  // Y轴标题
+                    },
+                    min: 0,  // Y轴最小值
+                    max: 3.5,  // Y轴最大值（根据实际ADC范围调整）
+                    ticks: {
+                      font: {
+                        size: 9  // 标签字体大小
+                      }
+                    }
+                  }
+                },
+                // 移除animation配置，已在上面设置为false
+                // 添加：交互配置
+                interaction: {
+                  intersect: false,  // 鼠标不需要精确指向数据点
+                  mode: 'index',  // 显示同一索引的所有数据点
+                },
+                // 添加：布局配置
+                layout: {
+                  padding: {
+                    top: 5,
+                    bottom: 5,
+                    left: 5,
+                    right: 5
+                  }
+                }
+              }
+            }),
+            // 存储历史数据
+            data: {
+              adc1: [],  // 声音传感器历史数据
+              adc2: [],  // 光线传感器历史数据
+              labels: []  // 时间标签历史
+            }
+          };
+          console.log(`图表 ${lampId} 创建成功，Chart实例:`, chartInstances[lampId].chart);
+          } catch (error) {
+            console.error(`创建图表失败 (lampId: ${lampId}):`, error);
+            console.error('错误堆栈:', error.stack);
+            return;
+          }
+        }
+
+        // 获取图表实例和数据
+        const chartData = chartInstances[lampId].data;
+        const chart = chartInstances[lampId].chart;
+
+        // 处理声音传感器数据：如果有有效数据，添加到历史记录
+        // 注意：adc1Value 可能是数字（从后端直接传来）或字符串（格式化后的 "1.234 V"）
+        let adc1Num = null;
+        if (adc1Value !== null && adc1Value !== undefined && adc1Value !== '无数据') {
+          if (typeof adc1Value === 'string') {
+            // 如果是字符串格式（如 "1.234 V"），提取数字部分
+            adc1Num = parseFloat(adc1Value.replace(' V', '').trim());
+          } else if (typeof adc1Value === 'number') {
+            // 如果是数字，直接使用
+            adc1Num = adc1Value;
+          }
+          // 验证是否为有效数字
+          if (!isNaN(adc1Num) && isFinite(adc1Num)) {
+            chartData.adc1.push(adc1Num);
+          } else {
+            console.warn(`无效的ADC1值: ${adc1Value}`);
+            chartData.adc1.push(null);
+          }
+        } else {
+          chartData.adc1.push(null);  // 无数据时使用null，图表会跳过该点
+        }
+
+        // 处理光线传感器数据
+        let adc2Num = null;
+        if (adc2Value !== null && adc2Value !== undefined && adc2Value !== '无数据') {
+          if (typeof adc2Value === 'string') {
+            adc2Num = parseFloat(adc2Value.replace(' V', '').trim());
+          } else if (typeof adc2Value === 'number') {
+            adc2Num = adc2Value;
+          }
+          if (!isNaN(adc2Num) && isFinite(adc2Num)) {
+            chartData.adc2.push(adc2Num);
+          } else {
+            console.warn(`无效的ADC2值: ${adc2Value}`);
+            chartData.adc2.push(null);
+          }
+        } else {
+          chartData.adc2.push(null);
+        }
+
+        // 添加时间标签（显示当前时间，格式：HH:MM:SS）
+        const now = new Date();
+        chartData.labels.push(now.toLocaleTimeString('zh-CN', { 
+          hour: '2-digit', 
+          minute: '2-digit', 
+          second: '2-digit' 
+        }));
+
+        // 限制数据点数量，保持图表性能
+        // 当数据点超过最大值时，删除最旧的数据点（FIFO队列）
+        if (chartData.adc1.length > MAX_DATA_POINTS) {
+          chartData.adc1.shift();  // 删除数组第一个元素
+          chartData.adc2.shift();
+          chartData.labels.shift();
+        }
+
+        // 更新图表数据
+        chart.data.labels = chartData.labels;
+        chart.data.datasets[0].data = chartData.adc1;
+        chart.data.datasets[1].data = chartData.adc2;
+        
+        console.log(`更新图表 ${lampId}，数据点数量: ${chartData.labels.length}, ADC1: ${chartData.adc1.slice(-3)}, ADC2: ${chartData.adc2.slice(-3)}`);
+        
+        try {
+          // 确保图表可见且尺寸正确
+          const canvas = document.getElementById(`chart-${lampId}`);
+          if (canvas) {
+            const container = canvas.parentElement;
+            if (container && (canvas.width === 0 || canvas.height === 0)) {
+              // 如果canvas尺寸为0，重新设置
+              const containerWidth = container.clientWidth - 20;
+              const containerHeight = container.clientHeight - 20;
+              if (containerWidth > 0 && containerHeight > 0) {
+                canvas.width = containerWidth;
+                canvas.height = containerHeight;
+                console.log(`重新设置canvas尺寸: ${canvas.width}x${canvas.height}`);
+              }
+            }
+          }
+          
+          // 更新图表，使用 'none' 模式禁用动画
+          chart.update('none');
+          console.log(`图表 ${lampId} 更新完成`);
+        } catch (error) {
+          console.error(`更新图表失败 (lampId: ${lampId}):`, error);
+          console.error('错误堆栈:', error.stack);
+        }
+      }
+
+      // 添加：清理图表实例 - 当设备断开连接时调用
+      function destroyChart(lampId) {
+        if (chartInstances[lampId]) {
+          chartInstances[lampId].chart.destroy();  // 销毁Chart.js实例
+          delete chartInstances[lampId];  // 从对象中删除
+        }
+      }
+
+      // 渲染灯卡片 - 修改为async函数以支持异步获取操作记录
+      async function renderLampCard(lamp) {
         const stateText = lamp.state ? '开启' : '关闭';
         const modeText = lamp.manual ? '手动' : '自动';
         const connectedText = lamp.connected ? '已连接' : '未连接';
@@ -400,72 +832,116 @@
         const lightStateText = lamp.ambient_light === null ? '未知' : (lamp.ambient_light ? '有环境光' : '无环境光');
         const lightStateClass = lamp.ambient_light === null ? 'badge-off' : (lamp.ambient_light ? 'badge-on' : 'badge-off');
         
-        // 最后触发原因
-        const lastNote = lamp.last_note || '无记录';
+        // 添加：ADC数值显示（模拟电压值）
+        // adc1_value 是声音传感器电压值，adc2_value 是光线传感器电压值
+        const adc1Value = lamp.adc1_value !== null && lamp.adc1_value !== undefined 
+          ? lamp.adc1_value.toFixed(3) + ' V'  // 保留3位小数，单位V
+          : '无数据';
+        const adc2Value = lamp.adc2_value !== null && lamp.adc2_value !== undefined 
+          ? lamp.adc2_value.toFixed(3) + ' V' 
+          : '无数据';
 
+        // 添加：获取操作记录
+        const records = await fetchRecords(lamp.id);
+        // 生成操作记录的HTML
+        const recordsHtml = records.length > 0 
+          ? records.map(r => `
+              <div class="record-item">
+                <div class="record-event">${r.event}</div>
+                <div class="record-note">${r.note || '无备注'}</div>
+                <div class="record-time">${formatTimestamp(r.timestamp)}</div>
+              </div>
+            `).join('')
+          : '<div style="color: #999; text-align: center; padding: 20px;">暂无操作记录</div>';
+
+        // 修改：使用左右两栏布局
         return `
-          <div class="lamp-card ${lamp.connected ? '' : 'disconnected'}">
-            <div class="lamp-header">
-              <div class="lamp-name">${lamp.name}</div>
-              <div class="lamp-status">
-                <span class="status-badge ${lamp.connected ? 'badge-connected' : 'badge-disconnected'}">
-                  ${connectedText}
-                </span>
+          <div class="lamp-card ${lamp.connected ? '' : 'disconnected'}" data-lamp-id="${lamp.id}">
+            <!-- 左栏：设备基本信息和控制按钮 -->
+            <div class="lamp-card-left">
+              <div class="lamp-header">
+                <div class="lamp-name">${lamp.name}</div>
+                <div class="lamp-status">
+                  <span class="status-badge ${lamp.connected ? 'badge-connected' : 'badge-disconnected'}">
+                    ${connectedText}
+                  </span>
+                </div>
+              </div>
+              <div class="lamp-info">
+                <div class="lamp-info-item">📍 地址: ${lamp.address}</div>
+                <div class="lamp-info-item">
+                  状态: <span class="status-badge ${lamp.state ? 'badge-on' : 'badge-off'}">${stateText}</span>
+                </div>
+                <div class="lamp-info-item">
+                  模式: <span class="status-badge ${lamp.manual ? 'badge-manual' : 'badge-auto'}">${modeText}</span>
+                </div>
+                <div class="lamp-info-item" style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #f0f0f0;">
+                  <strong>传感器状态:</strong>
+                </div>
+                <div class="lamp-info-item">
+                  🎤 麦克风: <span class="status-badge ${micStateClass}">${micStateText}</span>
+                </div>
+                <div class="lamp-info-item">
+                  💡 环境光: <span class="status-badge ${lightStateClass}">${lightStateText}</span>
+                </div>
+              </div>
+              <div class="control-buttons">
+                <button class="btn btn-success" 
+                        onclick="controlLamp(${lamp.id}, 'switch_on')"
+                        ${!lamp.connected ? 'disabled' : ''}>
+                  🔆 开启
+                </button>
+                <button class="btn btn-danger" 
+                        onclick="controlLamp(${lamp.id}, 'switch_off')"
+                        ${!lamp.connected ? 'disabled' : ''}>
+                  🔅 关闭
+                </button>
+                <button class="btn btn-info" 
+                        onclick="controlLamp(${lamp.id}, 'auto_mode')"
+                        ${!lamp.connected ? 'disabled' : ''}>
+                  🤖 自动模式
+                </button>
+                <button class="btn btn-warning" 
+                        onclick="controlLamp(${lamp.id}, 'manual_mode')"
+                        ${!lamp.connected ? 'disabled' : ''}>
+                  ✋ 手动模式
+                </button>
+                <button class="btn btn-primary btn-full" 
+                        onclick="controlLamp(${lamp.id}, 'trigger')"
+                        ${!lamp.connected ? 'disabled' : ''}>
+                  ⚡ 触发
+                </button>
+                <button class="btn btn-info btn-full" 
+                        onclick="controlLamp(${lamp.id}, 'request_sensors')"
+                        ${!lamp.connected ? 'disabled' : ''}
+                        style="margin-top: 5px;">
+                  📊 更新传感器状态
+                </button>
               </div>
             </div>
-            <div class="lamp-info">
-              <div class="lamp-info-item">📍 地址: ${lamp.address}</div>
-              <div class="lamp-info-item">
-                状态: <span class="status-badge ${lamp.state ? 'badge-on' : 'badge-off'}">${stateText}</span>
+            <!-- 右栏：传感器数值和操作记录 -->
+            <div class="lamp-card-right">
+              <!-- 传感器数值显示区域 -->
+              <div class="sensor-values">
+                <h3>📊 传感器数值</h3>
+                <div class="sensor-value-item">
+                  <span class="sensor-value-label">🎤 声音传感器:</span>
+                  <span class="sensor-value-number">${adc1Value}</span>
+                </div>
+                <div class="sensor-value-item">
+                  <span class="sensor-value-label">💡 光线传感器:</span>
+                  <span class="sensor-value-number">${adc2Value}</span>
+                </div>
+                <!-- 添加：动态曲线图容器 - 使用canvas元素绘制图表 -->
+                <div class="sensor-chart-container">
+                  <canvas id="chart-${lamp.id}"></canvas>
+                </div>
               </div>
-              <div class="lamp-info-item">
-                模式: <span class="status-badge ${lamp.manual ? 'badge-manual' : 'badge-auto'}">${modeText}</span>
+              <!-- 操作记录显示区域 -->
+              <div class="records-section">
+                <h3>📝 最近操作记录</h3>
+                ${recordsHtml}
               </div>
-              <div class="lamp-info-item" style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #f0f0f0;">
-                <strong>传感器状态:</strong>
-              </div>
-              <div class="lamp-info-item">
-                🎤 麦克风: <span class="status-badge ${micStateClass}">${micStateText}</span>
-              </div>
-              <div class="lamp-info-item">
-                💡 环境光: <span class="status-badge ${lightStateClass}">${lightStateText}</span>
-              </div>
-              <div class="lamp-info-item" style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #f0f0f0;">
-                <strong>最后触发:</strong> <span style="color: #666; font-style: italic;">${lastNote}</span>
-              </div>
-            </div>
-            <div class="control-buttons">
-              <button class="btn btn-success" 
-                      onclick="controlLamp(${lamp.id}, 'switch_on')"
-                      ${!lamp.connected ? 'disabled' : ''}>
-                🔆 开启
-              </button>
-              <button class="btn btn-danger" 
-                      onclick="controlLamp(${lamp.id}, 'switch_off')"
-                      ${!lamp.connected ? 'disabled' : ''}>
-                🔅 关闭
-              </button>
-              <button class="btn btn-info" 
-                      onclick="controlLamp(${lamp.id}, 'auto_mode')"
-                      ${!lamp.connected ? 'disabled' : ''}>
-                🤖 自动模式
-              </button>
-              <button class="btn btn-warning" 
-                      onclick="controlLamp(${lamp.id}, 'manual_mode')"
-                      ${!lamp.connected ? 'disabled' : ''}>
-                ✋ 手动模式
-              </button>
-              <button class="btn btn-primary btn-full" 
-                      onclick="controlLamp(${lamp.id}, 'trigger')"
-                      ${!lamp.connected ? 'disabled' : ''}>
-                ⚡ 触发
-              </button>
-              <button class="btn btn-info btn-full" 
-                      onclick="controlLamp(${lamp.id}, 'request_sensors')"
-                      ${!lamp.connected ? 'disabled' : ''}
-                      style="margin-top: 5px;">
-                📊 更新传感器状态
-              </button>
             </div>
           </div>
         `;
@@ -482,6 +958,8 @@
         document.getElementById('serverStatusText').textContent = '运行中';
 
         if (lamps.length === 0) {
+          // 清理所有图表实例（当没有设备时）
+          Object.keys(chartInstances).forEach(id => destroyChart(parseInt(id)));
           container.innerHTML = `
             <div class="empty-state">
               <div class="empty-state-icon">💡</div>
@@ -506,11 +984,118 @@
           return;
         }
 
-        container.innerHTML = `
-          <div class="lamps-grid">
-            ${lamps.map(renderLampCard).join('')}
-          </div>
-        `;
+        // 修改：检查是否需要完全重新渲染DOM
+        // 如果设备列表没有变化且图表已存在，只更新数据，不重新创建DOM
+        const existingLampIds = new Set(Array.from(container.querySelectorAll('.lamp-card')).map(card => {
+          const canvas = card.querySelector('canvas');
+          return canvas ? parseInt(canvas.id.replace('chart-', '')) : null;
+        }).filter(id => id !== null));
+        
+        const newLampIds = new Set(lamps.map(l => l.id));
+        const lampsChanged = existingLampIds.size !== newLampIds.size || 
+                            ![...existingLampIds].every(id => newLampIds.has(id));
+        
+        // 如果设备列表发生变化，需要重新渲染DOM
+        if (lampsChanged || existingLampIds.size === 0) {
+          console.log('设备列表发生变化，重新渲染DOM...');
+          // 修改：由于 renderLampCard 是 async 函数，需要使用 Promise.all 等待所有卡片渲染完成
+          const cardsHtml = await Promise.all(lamps.map(lamp => renderLampCard(lamp)));
+          container.innerHTML = `
+            <div class="lamps-grid">
+              ${cardsHtml.join('')}
+            </div>
+          `;
+          
+          // 添加：渲染完成后，为每个设备初始化或更新图表
+          // 延迟一下确保DOM已完全渲染，canvas元素已存在
+          lamps.forEach(lamp => {
+            // 注意：直接使用后端传来的原始数值，不要使用格式化后的字符串
+            const adc1Value = lamp.adc1_value;  // 这是数字类型（float）
+            const adc2Value = lamp.adc2_value;  // 这是数字类型（float）
+            
+            console.log(`准备为设备 ${lamp.id} 创建图表，ADC1: ${adc1Value}, ADC2: ${adc2Value}`);
+            
+            // 使用延迟确保DOM渲染完成，使用多次重试机制
+            let retryCount = 0;
+            const maxRetries = 5;
+            
+            const tryCreateChart = () => {
+              const canvas = document.getElementById(`chart-${lamp.id}`);
+              if (canvas) {
+                console.log(`找到canvas chart-${lamp.id}，创建图表...`);
+                try {
+                  updateChart(lamp.id, adc1Value, adc2Value);
+                  console.log(`图表 ${lamp.id} 更新成功`);
+                } catch (error) {
+                  console.error(`更新图表失败 (lampId: ${lamp.id}):`, error);
+                }
+              } else {
+                retryCount++;
+                if (retryCount < maxRetries) {
+                  console.warn(`Canvas chart-${lamp.id} 未找到，重试 ${retryCount}/${maxRetries}...`);
+                  setTimeout(tryCreateChart, 100 * retryCount);  // 递增延迟
+                } else {
+                  console.error(`Canvas chart-${lamp.id} 未找到，已达到最大重试次数`);
+                }
+              }
+            };
+            
+            // 首次尝试
+            setTimeout(tryCreateChart, 100);
+          });
+        } else {
+          // 设备列表没有变化，只更新图表数据，不重新创建DOM
+          console.log('设备列表未变化，只更新图表数据...');
+          lamps.forEach(lamp => {
+            const adc1Value = lamp.adc1_value;
+            const adc2Value = lamp.adc2_value;
+            
+            // 如果图表已存在，只更新数据
+            if (chartInstances[lamp.id]) {
+              console.log(`更新现有图表 ${lamp.id} 的数据，ADC1: ${adc1Value}, ADC2: ${adc2Value}`);
+              updateChart(lamp.id, adc1Value, adc2Value);
+            } else {
+              // 如果图表不存在，尝试创建（可能是第一次加载）
+              console.log(`图表 ${lamp.id} 不存在，尝试创建...`);
+              const canvas = document.getElementById(`chart-${lamp.id}`);
+              if (canvas) {
+                updateChart(lamp.id, adc1Value, adc2Value);
+              } else {
+                console.warn(`Canvas chart-${lamp.id} 不存在，跳过图表更新`);
+              }
+            }
+          });
+          
+          // 更新其他显示内容（状态、传感器值等），但不重新创建整个DOM
+          lamps.forEach(lamp => {
+            // 更新设备卡片中的数值显示
+            const card = container.querySelector(`[data-lamp-id="${lamp.id}"]`);
+            if (card) {
+              // 更新传感器数值显示
+              const adc1Element = card.querySelector('.sensor-value-number');
+              if (adc1Element && lamp.adc1_value !== null && lamp.adc1_value !== undefined) {
+                adc1Element.textContent = lamp.adc1_value.toFixed(3) + ' V';
+              }
+              const adc2Element = card.querySelectorAll('.sensor-value-number')[1];
+              if (adc2Element && lamp.adc2_value !== null && lamp.adc2_value !== undefined) {
+                adc2Element.textContent = lamp.adc2_value.toFixed(3) + ' V';
+              }
+              
+              // 更新其他状态信息...
+              // 这里可以添加更多需要更新的内容
+            }
+          });
+        }
+        
+        // 添加：清理已断开连接的设备图表
+        // 获取当前所有设备的ID集合
+        const currentLampIds = new Set(lamps.map(l => l.id));
+        // 遍历所有图表实例，删除不存在的设备图表
+        Object.keys(chartInstances).forEach(id => {
+          if (!currentLampIds.has(parseInt(id))) {
+            destroyChart(parseInt(id));
+          }
+        });
       }
 
       // 刷新灯列表
@@ -526,14 +1111,98 @@
       }
 
       // 页面加载时初始化
-      window.addEventListener('load', init);
+      window.addEventListener('load', () => {
+        // 检查 Chart.js 是否加载成功
+        if (typeof Chart === 'undefined') {
+          console.error('Chart.js 库未加载！请检查网络连接。');
+          // 显示错误提示
+          const container = document.getElementById('lampsContainer');
+          if (container && container.innerHTML.includes('加载中')) {
+            container.innerHTML = '<div style="color: red; padding: 20px; text-align: center; background: rgba(255,255,255,0.95); border-radius: 15px;">⚠️ Chart.js 库加载失败，图表功能不可用。请检查网络连接后刷新页面。</div>';
+          }
+        } else {
+          console.log('Chart.js 库加载成功，初始化应用...');
+          init();
+        }
+      });
 
       // 页面卸载时清理
       window.addEventListener('beforeunload', () => {
         if (refreshInterval) {
           clearInterval(refreshInterval);
         }
+        // 清理所有图表实例
+        Object.keys(chartInstances).forEach(id => {
+          destroyChart(parseInt(id));
+        });
       });
+      
+      // 添加：窗口大小改变时重新调整图表尺寸
+      let resizeTimeout;
+      window.addEventListener('resize', () => {
+        clearTimeout(resizeTimeout);
+        resizeTimeout = setTimeout(() => {
+          // 重新调整所有图表的尺寸
+          Object.keys(chartInstances).forEach(id => {
+            const canvas = document.getElementById(`chart-${id}`);
+            if (canvas && chartInstances[id]) {
+              const container = canvas.parentElement;
+              if (container) {
+                const containerWidth = container.clientWidth - 20;
+                const containerHeight = container.clientHeight - 20;
+                if (containerWidth > 0 && containerHeight > 0) {
+                  canvas.width = containerWidth;
+                  canvas.height = containerHeight;
+                  chartInstances[id].chart.resize();
+                  console.log(`调整图表 ${id} 尺寸: ${canvas.width}x${canvas.height}`);
+                }
+              }
+            }
+          });
+        }, 250);  // 防抖，250ms后执行
+      });
+      
+      // 添加：使用 Intersection Observer 监听图表可见性，确保滚动时图表正确显示
+      if ('IntersectionObserver' in window) {
+        const chartObserver = new IntersectionObserver((entries) => {
+          entries.forEach(entry => {
+            if (entry.isIntersecting) {
+              // 当图表进入视口时，确保图表正确渲染
+              const canvas = entry.target;
+              const lampId = parseInt(canvas.id.replace('chart-', ''));
+              if (chartInstances[lampId]) {
+                // 延迟一下确保DOM完全渲染
+                setTimeout(() => {
+                  try {
+                    chartInstances[lampId].chart.resize();
+                    chartInstances[lampId].chart.update('none');
+                    console.log(`图表 ${lampId} 进入视口，已重新渲染`);
+                  } catch (error) {
+                    console.error(`重新渲染图表 ${lampId} 失败:`, error);
+                  }
+                }, 100);
+              }
+            }
+          });
+        }, {
+          threshold: 0.1  // 当10%可见时触发
+        });
+        
+        // 在图表创建后开始观察
+        const originalUpdateChart = updateChart;
+        window.updateChart = function(lampId, adc1Value, adc2Value) {
+          originalUpdateChart(lampId, adc1Value, adc2Value);
+          // 如果图表已创建，开始观察
+          setTimeout(() => {
+            const canvas = document.getElementById(`chart-${lampId}`);
+            if (canvas && !canvas.dataset.observed) {
+              chartObserver.observe(canvas);
+              canvas.dataset.observed = 'true';
+              console.log(`开始观察图表 ${lampId} 的可见性`);
+            }
+          }, 300);
+        };
+      }
     </script>
   </body>
 </html>

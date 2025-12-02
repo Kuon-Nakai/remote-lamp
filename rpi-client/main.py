@@ -39,7 +39,7 @@ def rxHandler(msg:ControlMessage):
         client.send(ControlMessage(command="SYNC", data=','.join(flags)))
 
 #* TCP Uplink connection
-client = TCPClient("192.168.31.242", 9000, rxHandler)
+client = TCPClient("192.168.31.243", 9000, rxHandler)
 
 def report_on(note:str|None = None):
     if(connected): client.send(ControlMessage("REP_ON", note))

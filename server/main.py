@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 from socket import socket
 from os import _exit
+from typing import Dict, Optional
 import app
 import tcp_server
 from data_record import CSVDataSource
 from lamp import Lamp
 from datetime import datetime
 
-lamps:dict[socket, Lamp] = {} # All connected lamps
+lamps:Dict[socket, Lamp] = {} # All connected lamps
 
 #! Debug data source:
 data_src = CSVDataSource("data/" + datetime.now().strftime("%Y-%m-%d_%H-%M") + ".csv")
@@ -51,7 +52,7 @@ def tcp_client_handler(conn:socket, addr:str):
         lamp.connected = False
         print(f"[tcp_server] Disconnected: {addr}")
 
-def main(addr: str|None = None):
+def main(addr: Optional[str] = None):
     print("---- REMOTE LAMP SERVER ----")
     tcp_svr = tcp_server.TCPServer(host=addr if addr is not None else "0.0.0.0") # defaults: open to all interfaces, port = 9000
     try:
@@ -62,6 +63,7 @@ def main(addr: str|None = None):
         
     print("[ 2/ 2] Starting Flask web server")
     app.set_lamps_dict(lamps)
+    app.set_data_source(data_src)  # 传递数据源给 Flask app，用于读取操作记录
     app.run(host=addr if addr is not None else "0.0.0.0") # Flask defaults: open to all interfaces, port = 5000
 
     # Flask takes over execution from here
