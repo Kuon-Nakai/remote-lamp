@@ -528,6 +528,7 @@
           console.error('获取灯状态失败:', error);
           return [];
         }
+        console.log('获取灯状态成功:', data);
       }
 
       // 控制灯
@@ -1082,7 +1083,36 @@
               }
               
               // 更新其他状态信息...
-              // 这里可以添加更多需要更新的内容
+              // 更新连接状态
+              const statusBadge = card.querySelector('.status-badge');
+              if (statusBadge) {
+              statusBadge.textContent = lamp.connected ? '已连接' : '未连接';
+              statusBadge.className = `status-badge ${lamp.connected ? 'badge-connected' : 'badge-disconnected'}`;
+              }
+              // 更新开关状态
+              const stateBadge = card.querySelectorAll('.status-badge')[1];
+              if (stateBadge) {
+              stateBadge.textContent = lamp.state ? '开启' : '关闭';
+              stateBadge.className = `status-badge ${lamp.state ? 'badge-on' : 'badge-off'}`;
+              }
+              // 更新模式状态
+              const modeBadge = card.querySelectorAll('.status-badge')[2];
+              if (modeBadge) {
+              modeBadge.textContent = lamp.manual ? '手动' : '自动';
+              modeBadge.className = `status-badge ${lamp.manual ? 'badge-manual' : 'badge-auto'}`;
+              }
+              // 更新麦克风状态
+              const micBadge = card.querySelectorAll('.status-badge')[3];
+              if (micBadge) {
+              micBadge.textContent = lamp.mic_state === null ? '未知' : (lamp.mic_state ? '检测到声音' : '无声音');
+              micBadge.className = `status-badge ${lamp.mic_state === null ? 'badge-off' : (lamp.mic_state ? 'badge-on' : 'badge-off')}`;
+              }
+              // 更新环境光状态
+              const lightBadge = card.querySelectorAll('.status-badge')[4];
+              if (lightBadge) {
+              lightBadge.textContent = lamp.ambient_light === null ? '未知' : (lamp.ambient_light ? '有环境光' : '无环境光');
+              lightBadge.className = `status-badge ${lamp.ambient_light === null ? 'badge-off' : (lamp.ambient_light ? 'badge-on' : 'badge-off')}`;
+              }
             }
           });
         }

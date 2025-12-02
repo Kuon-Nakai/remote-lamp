@@ -7,6 +7,7 @@ import json
 from collections import deque
 
 LOG_RX = True
+LOG_ADC = False
 
 class Lamp:
     conn:socket     # TCP connection
@@ -56,7 +57,7 @@ class Lamp:
         ControlMessage(command="SYNC_REQ", data="full" if full_sync else None).send(self.conn)
 
     def tcp_onMsgRx_handler(self, cmd:str, data):
-        if(LOG_RX): print(f"TCP RX >> {cmd} [{data}]")
+        if(LOG_RX and ((not cmd.startswith("ADC_DATA_")) or LOG_ADC)): print(f"TCP RX >> {cmd} [{data}]")
         if(cmd == "ID"):
             self.name = data
             self.sync_request(full_sync=True)

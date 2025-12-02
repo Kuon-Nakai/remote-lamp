@@ -16,8 +16,19 @@ lamp_manual = True          # Lamp only reacts to remote control if True
 lamp_override = False       # Remote control state
 lamp_manual_flag = False    # 1 = New manual override to be processed
 lamp_remote_trig = False    # Pending remote trigger request
-mic:bool
-amb:bool
+mic = False
+amb = False
+
+def sync_states(full:bool):
+    flags = [
+        "mic_1" if mic else "mic_0",
+        "amb_1" if amb else "amb_0"
+    ]
+    if(full):
+        flags.append("on" if lamp_state else "off")
+        flags.append("manual" if lamp_manual else "auto")
+    print(f"Tx SYNC [{' '.join(flags)}]")
+    client.send(ControlMessage(command="SYNC", data=','.join(flags)))    
 
 def rxHandler(msg:ControlMessage):
     global lamp_manual, lamp_override, lamp_manual_flag, lamp_remote_trig, mic, amb
@@ -28,15 +39,7 @@ def rxHandler(msg:ControlMessage):
     elif(msg.command == "CMD_SWITCH"): 
         lamp_override = True if(msg.data == "on") else (False if(msg.data == "off") else lamp_override)
         lamp_manual_flag = True
-    elif(msg.command == "SYNC_REQ"):
-        flags = [
-            "mic_1" if mic else "mic_0",
-            "amb_1" if amb else "amb_0"
-        ]
-        if("full" in msg.data):
-            flags.append("on" if lamp_state else "off")
-            flags.append("manual" if lamp_manual else "auto")
-        client.send(ControlMessage(command="SYNC", data=','.join(flags)))
+    elif(msg.command == "SYNC_REQ"):   sync_states(full=("full" in msg.data))
 
 #* TCP Uplink connection
 client = TCPClient("192.168.31.243", 9000, rxHandler)
@@ -87,8 +90,12 @@ def main():
     #* Main loop
     try:
         while(True):
-            mic = lampctl.lampctl_readMicAmp()
-            amb = lampctl.lampctl_readAmbientLight()
+            nmic = lampctl.lampctl_readMicAmp()
+            namb = lampctl.lampctl_readAmbientLight()
+            if(nmic != mic):    sync_states(full=False)
+            if(namb != amb):    sync_states(full=False)
+            mic = nmic
+            amb = namb
             if(lamp_manual):
                 # lamp is in manual mode
                 if(lamp_manual_flag):
