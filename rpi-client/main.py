@@ -44,6 +44,7 @@ def rxHandler(msg:ControlMessage):
     elif(msg.command == "SYNC_REQ"):   sync_states(full=("full" in msg.data))
     elif(msg.command == "PWM_DUTY"):   DUTY_CYCLE = float(str(msg.data).strip())
     elif(msg.command == "AMB_ADC_THR"): lampctl.AMB_ADC_THR = int(str(msg.data).strip())
+    elif(msg.command == "MIC_ADC_THR"): lampctl.MIC_ADC_THR = int(str(msg.data).strip())
 
 #* TCP Uplink connection
 client = TCPClient("192.168.31.243", 9000, rxHandler)

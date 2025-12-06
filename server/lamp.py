@@ -73,6 +73,11 @@ class Lamp:
         ControlMessage(command="AMB_ADC_THR", data=str(value)).send(self.conn)
         self.amb_adc_thr = value
 
+    def set_mic_adc_thr(self, value: int):
+        if(self.conn is None): return
+        ControlMessage(command="MIC_ADC_THR", data=str(value)).send(self.conn)
+        self.mic_adc_thr = value
+
     def tcp_onMsgRx_handler(self, cmd:str, data):
         if(LOG_RX and ((not cmd.startswith("ADC_DATA_")) or LOG_ADC)): print(f"TCP RX >> {cmd} [{data}]")
         if(cmd == "ID"):

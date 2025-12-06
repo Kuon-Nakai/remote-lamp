@@ -50,6 +50,8 @@ def get_lamps():
             
             adc1_value = None  # 声音传感器电压值
             adc2_value = None  # 光线传感器电压值
+            adc1_max = None
+            adc1_min = None
             if hasattr(lamp, 'adc1q') and len(lamp.adc1q) > 0:
                 # 获取队列中最后一个值（最新的）
                 # tuple[0] = float (时间戳)
@@ -57,6 +59,10 @@ def get_lamps():
                 adc_raw = lamp.adc1q[-1][1]  # 取 tuple 中的第二个元素（ADC原始读数）
                 # 转换为电压值：电压 = (ADC值 / 4095) * 3.3
                 adc1_value = (adc_raw / ADC_MAX_VALUE) * ADC_REF_VOLTAGE
+                
+                adc_raws = [x[1] for x in lamp.adc1q]
+                adc1_max = (max(adc_raws) / ADC_MAX_VALUE) * ADC_REF_VOLTAGE
+                adc1_min = (min(adc_raws) / ADC_MAX_VALUE) * ADC_REF_VOLTAGE
             if hasattr(lamp, 'adc2q') and len(lamp.adc2q) > 0:
                 adc_raw = lamp.adc2q[-1][1]  # 取 tuple 中的第二个元素（ADC原始读数）
                 adc2_value = (adc_raw / ADC_MAX_VALUE) * ADC_REF_VOLTAGE
@@ -70,13 +76,19 @@ def get_lamps():
                 'address': f"{addr[0]}:{addr[1]}" if addr[0] != 'unknown' else 'unknown',
                 'mic_state': lamp.mic_state if hasattr(lamp, 'mic_state') else None,
                 'ambient_light': lamp.amb_light if hasattr(lamp, 'amb_light') else None,
-                'adc1_value': adc1_value,  # 添加：声音传感器电压值
+                'adc1_value': adc1_value,
+                'adc1_max_value': adc1_max,
+                'adc1_min_value': adc1_min,
                 'adc2_value': adc2_value,  # 添加：光线传感器电压值
                 'amb_adc_thr': getattr(lamp, 'amb_adc_thr', 3474),
+                'mic_adc_thr': getattr(lamp, 'mic_adc_thr', 30),
                 'last_note': '',
             })
         except Exception as e:
             continue
+        finally:
+            lamp.adc1q.clear()
+            lamp.adc2q.clear()
     
     return jsonify({'lamps': lamps_list})
 
@@ -127,6 +139,9 @@ def control_lamp(lamp_id):
         elif action == 'set_amb_thr':
             lamp.set_amb_adc_thr(int(data.get('value')))
             return jsonify({'status': 'ok', 'message': '环境光阈值已设置'})
+        elif action == 'set_mic_thr':  # 添加：设置声音阈值
+            lamp.set_mic_adc_thr(int(data.get('value')))
+            return jsonify({'status': 'ok', 'message': '声音阈值已设置'})
         else:
             return jsonify({'error': 'Invalid action'}), 400
     except Exception as e:

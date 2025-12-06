@@ -170,6 +170,8 @@
         /* 添加：确保容器有明确的尺寸，防止图表消失 */
         min-height: 200px;
         overflow: hidden;  /* 防止内容溢出 */
+        display: flex;
+        align-items: center;
       }
       
       /* 添加：canvas元素样式，确保正确显示 */
@@ -467,6 +469,40 @@
       .toast.error {
         background: #f44336;
       }
+
+      .vertical-slider {
+        -webkit-appearance: none;
+        width: 8px;
+        height: 120px;
+        background: #ddd;
+        border-radius: 4px;
+        outline: none;
+        margin: 0 10px;
+        cursor: pointer;
+      }
+
+      .vertical-slider::-webkit-slider-thumb {
+        -webkit-appearance: sliderthumb;
+        appearance: sliderthumb;
+        width: 24px;
+        height: 24px;
+        background: #667eea;
+        border: 2px solid white;
+        border-radius: 50%;
+        cursor: pointer;
+        margin-top: -8px; /* Center the thumb */
+      }
+
+      .vertical-slider:focus {
+        outline: none;
+      }
+
+      .vertical-slider-label {
+        font-size: 0.9em;
+        color: #333;
+        text-align: center;
+        margin-top: 5px;
+      }
     </style>
   </head>
   <body>
@@ -492,7 +528,6 @@
       </div>
 
       <div id="lampsContainer">
-        <div class="loading">加载中...</div>
       </div>
     </div>
 
@@ -574,14 +609,14 @@
       }
 
       // 添加：初始化或更新图表 - 为每个设备创建或更新动态曲线图
-      function updateChart(lampId, adc1Value, adc2Value) {
+      function updateChart(lampId, adc1Max, adc1Min, adc2Value) {
         // 检查 Chart.js 是否已加载
         if (typeof Chart === 'undefined') {
           console.error('Chart.js 未加载，请检查网络连接或CDN');
           return;
         }
         
-        console.log(`updateChart 被调用: lampId=${lampId}, adc1=${adc1Value}, adc2=${adc2Value}`);
+        console.log(`updateChart 被调用: lampId=${lampId}, adc1Max=${adc1Max}, adc1Min=${adc1Min}, adc2=${adc2Value}`);
         
         // 如果图表不存在，创建新图表
         if (!chartInstances[lampId]) {
@@ -613,28 +648,34 @@
                 labels: [],  // X轴标签（时间）
                 datasets: [
                   {
-                    label: '🎤 声音传感器 (Vpp)',  // 数据集标签
-                    data: [],  // 数据点数组
-                    borderColor: 'rgb(102, 126, 234)',  // 线条颜色（紫色）
-                    backgroundColor: 'rgba(102, 126, 234, 0.1)',  // 填充颜色（半透明紫色）
-                    tension: 0.4,  // 曲线平滑度（0-1，值越大越平滑）
-                    fill: true,  // 填充曲线下方区域
-                    pointRadius: 3,  // 数据点半径（增大以便更好显示）
-                    pointHoverRadius: 5,  // 鼠标悬停时数据点半径
-                    borderWidth: 2,  // 线条宽度（确保可见）
-                    pointBorderWidth: 1,  // 数据点边框宽度
+                    label: 'ADC1 Max (V)',
+                    data: [],
+                    borderColor: 'rgb(102, 126, 234)',
+                    backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                    fill: '-1', // fill to previous dataset (min)
+                    pointRadius: 0,
+                    borderWidth: 2,
+                    order: 1,
                   },
                   {
-                    label: '💡 光线传感器 (V)',  // 第二个数据集标签
+                    label: 'ADC1 Min (V)',
                     data: [],
-                    borderColor: 'rgb(255, 152, 0)',  // 线条颜色（橙色）
-                    backgroundColor: 'rgba(255, 152, 0, 0.1)',  // 填充颜色（半透明橙色）
-                    tension: 0.4,
-                    fill: true,
-                    pointRadius: 3,  // 数据点半径（增大以便更好显示）
-                    pointHoverRadius: 5,
-                    borderWidth: 2,  // 线条宽度（确保可见）
-                    pointBorderWidth: 1,
+                    borderColor: 'rgb(102, 126, 234)',
+                    backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                    fill: false,
+                    pointRadius: 0,
+                    borderWidth: 2,
+                    order: 2,
+                  },
+                  {
+                    label: 'ADC2 (V)',
+                    data: [],
+                    borderColor: 'rgb(255, 152, 0)',
+                    backgroundColor: 'rgba(255, 152, 0, 0.1)',
+                    fill: false,
+                    pointRadius: 3,
+                    borderWidth: 2,
+                    order: 3,
                   }
                 ]
               },
@@ -707,7 +748,8 @@
             }),
             // 存储历史数据
             data: {
-              adc1: [],  // 声音传感器历史数据
+              adc1_max: [],  // 声音传感器历史数据
+              adc1_min: [],  // 光线传感器历史数据
               adc2: [],  // 光线传感器历史数据
               labels: []  // 时间标签历史
             }
@@ -726,24 +768,41 @@
 
         // 处理声音传感器数据：如果有有效数据，添加到历史记录
         // 注意：adc1Value 可能是数字（从后端直接传来）或字符串（格式化后的 "1.234 V"）
-        let adc1Num = null;
-        if (adc1Value !== null && adc1Value !== undefined && adc1Value !== '无数据') {
-          if (typeof adc1Value === 'string') {
+        let adc1MaxNum = null;
+        let adc1MinNum = null;
+        if (adc1Max !== null && adc1Max !== undefined && adc1Max !== '无数据') {
+          if (typeof adc1Max === 'string') {
             // 如果是字符串格式（如 "1.234 V"），提取数字部分
-            adc1Num = parseFloat(adc1Value.replace(' V', '').trim());
-          } else if (typeof adc1Value === 'number') {
+            adc1MaxNum = parseFloat(adc1Max.replace(' V', '').trim());
+          } else if (typeof adc1Max === 'number') {
             // 如果是数字，直接使用
-            adc1Num = adc1Value;
+            adc1MaxNum = adc1Max;
           }
           // 验证是否为有效数字
-          if (!isNaN(adc1Num) && isFinite(adc1Num)) {
-            chartData.adc1.push(adc1Num);
+          if (!isNaN(adc1MaxNum) && isFinite(adc1MaxNum)) {
+            chartData.adc1_max.push(adc1MaxNum);
           } else {
-            console.warn(`无效的ADC1值: ${adc1Value}`);
-            chartData.adc1.push(null);
+            console.warn(`无效的ADC1最大值: ${adc1Max}`);
+            chartData.adc1_max.push(null);
           }
         } else {
-          chartData.adc1.push(null);  // 无数据时使用null，图表会跳过该点
+          chartData.adc1_max.push(null);  // 无数据时使用null，图表会跳过该点
+        }
+
+        if (adc1Min !== null && adc1Min !== undefined && adc1Min !== '无数据') {
+          if (typeof adc1Min === 'string') {
+            adc1MinNum = parseFloat(adc1Min.replace(' V', '').trim());
+          } else if (typeof adc1Min === 'number') {
+            adc1MinNum = adc1Min;
+          }
+          if (!isNaN(adc1MinNum) && isFinite(adc1MinNum)) {
+            chartData.adc1_min.push(adc1MinNum);
+          } else {
+            console.warn(`无效的ADC1最小值: ${adc1Min}`);
+            chartData.adc1_min.push(null);
+          }
+        } else {
+          chartData.adc1_min.push(null);
         }
 
         // 处理光线传感器数据
@@ -774,18 +833,20 @@
 
         // 限制数据点数量，保持图表性能
         // 当数据点超过最大值时，删除最旧的数据点（FIFO队列）
-        if (chartData.adc1.length > MAX_DATA_POINTS) {
-          chartData.adc1.shift();  // 删除数组第一个元素
+        if (chartData.adc1_max.length > MAX_DATA_POINTS) {
+          chartData.adc1_max.shift();  // 删除数组第一个元素
+          chartData.adc1_min.shift();
           chartData.adc2.shift();
           chartData.labels.shift();
         }
 
         // 更新图表数据
         chart.data.labels = chartData.labels;
-        chart.data.datasets[0].data = chartData.adc1;
-        chart.data.datasets[1].data = chartData.adc2;
+        chart.data.datasets[0].data = chartData.adc1_max;
+        chart.data.datasets[1].data = chartData.adc1_min;
+        chart.data.datasets[2].data = chartData.adc2;
         
-        console.log(`更新图表 ${lampId}，数据点数量: ${chartData.labels.length}, ADC1: ${chartData.adc1.slice(-3)}, ADC2: ${chartData.adc2.slice(-3)}`);
+        console.log(`更新图表 ${lampId}，数据点数量: ${chartData.labels.length}, ADC1 Max: ${chartData.adc1_max.slice(-3)}, ADC1 Min: ${chartData.adc1_min.slice(-3)}, ADC2: ${chartData.adc2.slice(-3)}`);
         
         try {
           // 确保图表可见且尺寸正确
@@ -804,8 +865,9 @@
             }
           }
           
+          chart.update();
           // 更新图表，使用 'none' 模式禁用动画
-          chart.update('none');
+          // chart.update('none');
           console.log(`图表 ${lampId} 更新完成`);
         } catch (error) {
           console.error(`更新图表失败 (lampId: ${lampId}):`, error);
@@ -890,7 +952,7 @@
                   <input type="range" min="0.5" max="100" step="0.5" value="${lamp.pwm_duty || 100}" id="pwm-slider-${lamp.id}" style="width: 60%; vertical-align: middle;"
                     ${!lamp.connected ? 'disabled' : ''}
                     oninput="document.getElementById('pwm-value-${lamp.id}').textContent = this.value + '%'"
-                    onchange="setLampPWM(${lamp.id}, this.value)">
+                    >
                   <span id="pwm-value-${lamp.id}" style="margin-left: 10px; font-weight: bold; color: #667eea;">${lamp.pwm_duty || 100}%</span>
                 </div>
               </div>
@@ -942,8 +1004,16 @@
                   <span class="sensor-value-number">${adc2Value}</span>
                 </div>
                 <!-- 添加：动态曲线图容器 - 使用canvas元素绘制图表 -->
-                <div class="sensor-chart-container">
-                  <canvas id="chart-${lamp.id}"></canvas>
+                <div class="sensor-chart-container" style="display: flex; align-items: center;">
+                  <canvas id="chart-${lamp.id}" style="flex: 1;"></canvas>
+                  <div style="display: flex; flex-direction: column; align-items: center; margin-left: 10px;">
+                    <input type="range" min="0" max="4095" step="10" value="${lamp.amb_adc_thr || 3474}" id="amb-thr-slider-${lamp.id}" orient="vertical" style="writing-mode: bt-lr; -webkit-appearance: slider-vertical; height: 140px;">
+                    <span id="amb-thr-value-${lamp.id}" style="font-size: 0.9em; color: #ff9800; font-weight: bold; margin-top: 5px;">${lamp.amb_adc_thr || 3474}</span>
+                  </div>
+                  <div style="display: flex; flex-direction: column; align-items: center; margin-left: 10px;">
+                    <input type="range" min="0" max="4095" step="10" value="${lamp.mic_adc_thr || 30}" id="mic-thr-slider-${lamp.id}" orient="vertical" style="writing-mode: bt-lr; -webkit-appearance: slider-vertical; height: 140px;">
+                    <span id="mic-thr-value-${lamp.id}" style="font-size: 0.9em; color: #2196f3; font-weight: bold; margin-top: 5px;">${lamp.mic_adc_thr || 30}</span>
+                  </div>
                 </div>
               </div>
               <!-- 操作记录显示区域 -->
@@ -954,6 +1024,22 @@
             </div>
           </div>
         `;
+      }
+
+      function setLampMicThr(lampId, value) {
+        fetch(`/api/lamp/${lampId}/control`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'set_mic_thr', value })
+        })
+        .then(res => res.json())
+        .then(data => {
+          if (data.status === 'ok') {
+            showToast('声音阈值已设置', 'success');
+          } else {
+            showToast(data.error || '设置失败', 'error');
+          }
+        });
       }
 
       // 更新单个灯的操作记录
@@ -1049,10 +1135,11 @@
           // 延迟一下确保DOM已完全渲染，canvas元素已存在
           lamps.forEach(lamp => {
             // 注意：直接使用后端传来的原始数值，不要使用格式化后的字符串
-            const adc1Value = lamp.adc1_value;  // 这是数字类型（float）
+            const adc1MaxValue = lamp.adc1_max_value;  // 这是数字类型（float）
+            const adc1MinValue = lamp.adc1_min_value;  // 这是数字类型（float）
             const adc2Value = lamp.adc2_value;  // 这是数字类型（float）
             
-            console.log(`准备为设备 ${lamp.id} 创建图表，ADC1: ${adc1Value}, ADC2: ${adc2Value}`);
+            console.log(`准备为设备 ${lamp.id} 创建图表，ADC1 Max: ${adc1MaxValue}, ADC1 Min: ${adc1MinValue}, ADC2: ${adc2Value}`);
             
             // 使用延迟确保DOM渲染完成，使用多次重试机制
             let retryCount = 0;
@@ -1063,7 +1150,7 @@
               if (canvas) {
                 console.log(`找到canvas chart-${lamp.id}，创建图表...`);
                 try {
-                  updateChart(lamp.id, adc1Value, adc2Value);
+                  updateChart(lamp.id, adc1MaxValue, adc1MinValue, adc2Value);
                   console.log(`图表 ${lamp.id} 更新成功`);
                 } catch (error) {
                   console.error(`更新图表失败 (lampId: ${lamp.id}):`, error);
@@ -1086,19 +1173,20 @@
           // 设备列表没有变化，只更新图表数据，不重新创建DOM
           console.log('设备列表未变化，只更新图表数据...');
           lamps.forEach(lamp => {
-            const adc1Value = lamp.adc1_value;
+            const adc1MaxValue = lamp.adc1_max_value;
+            const adc1MinValue = lamp.adc1_min_value;
             const adc2Value = lamp.adc2_value;
             
             // 如果图表已存在，只更新数据
             if (chartInstances[lamp.id]) {
-              console.log(`更新现有图表 ${lamp.id} 的数据，ADC1: ${adc1Value}, ADC2: ${adc2Value}`);
-              updateChart(lamp.id, adc1Value, adc2Value);
+              console.log(`更新现有图表 ${lamp.id} 的数据，ADC1 Max: ${adc1MaxValue}, ADC1 Min: ${adc1MinValue}, ADC2: ${adc2Value}`);
+              updateChart(lamp.id, adc1MaxValue, adc1MinValue, adc2Value);
             } else {
               // 如果图表不存在，尝试创建（可能是第一次加载）
               console.log(`图表 ${lamp.id} 不存在，尝试创建...`);
               const canvas = document.getElementById(`chart-${lamp.id}`);
               if (canvas) {
-                updateChart(lamp.id, adc1Value, adc2Value);
+                updateChart(lamp.id, adc1MaxValue, adc1MinValue, adc2Value);
               } else {
                 console.warn(`Canvas chart-${lamp.id} 不存在，跳过图表更新`);
               }
@@ -1258,8 +1346,8 @@
         
         // 在图表创建后开始观察
         const originalUpdateChart = updateChart;
-        window.updateChart = function(lampId, adc1Value, adc2Value) {
-          originalUpdateChart(lampId, adc1Value, adc2Value);
+        window.updateChart = function(lampId, adc1Max, adc1Min, adc2Value) {
+          originalUpdateChart(lampId, adc1Max, adc1Min, adc2Value);
           // 如果图表已创建，开始观察
           setTimeout(() => {
             const canvas = document.getElementById(`chart-${lampId}`);
@@ -1305,6 +1393,18 @@
             slider.onchange = function() {
               setLampAmbThr(lampId, this.value);
             };
+          });
+          document.querySelectorAll('[id^="mic-thr-slider-"]').forEach(slider => {
+            slider.addEventListener('input', e => {
+              const lampId = slider.id.split('-').pop();
+              setLampMicThr(lampId, slider.value);
+            });
+          });
+          document.querySelectorAll('[id^="pwm-slider-"]').forEach(slider => {
+            slider.addEventListener('input', e => {
+              const lampId = slider.id.split('-').pop();
+              setLampPWM(lampId, slider.value);
+            });
           });
         }, 1000);
         startRecordsPolling();

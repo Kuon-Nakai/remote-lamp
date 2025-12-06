@@ -15,9 +15,9 @@ ADC_REC_LEN = 128
 ADC_DATARATE = 100
 ADC_OVERSAMPLE = 20
 AMB_USE_ADC = True
-MIC_USE_ADC = False
+MIC_USE_ADC = True
 AMB_ADC_THR = 3474 # ~2.8V
-MIC_ADC_THR = 300
+MIC_ADC_THR = 30
 
 adc_records:list[deque[tuple[float, int]]] # len = 2
 hadc:ADC122S051
