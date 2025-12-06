@@ -35,6 +35,7 @@ class Lamp:
         self.adc1q = deque()
         self.adc2q = deque()
         self.pwm_duty = 1
+        self.amb_adc_thr = 3474
 
     def id_request(self):
         if(self.conn is None):  return None
@@ -66,6 +67,11 @@ class Lamp:
         if(self.conn is None): return
         if(duty is not None): self.pwm_duty = duty
         ControlMessage(command="PWM_DUTY", data=f"{self.pwm_duty:.3f}").send(self.conn)
+
+    def set_amb_adc_thr(self, value: int):
+        if(self.conn is None): return
+        ControlMessage(command="AMB_ADC_THR", data=str(value)).send(self.conn)
+        self.amb_adc_thr = value
 
     def tcp_onMsgRx_handler(self, cmd:str, data):
         if(LOG_RX and ((not cmd.startswith("ADC_DATA_")) or LOG_ADC)): print(f"TCP RX >> {cmd} [{data}]")

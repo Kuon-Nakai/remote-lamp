@@ -72,6 +72,7 @@ def get_lamps():
                 'ambient_light': lamp.amb_light if hasattr(lamp, 'amb_light') else None,
                 'adc1_value': adc1_value,  # 添加：声音传感器电压值
                 'adc2_value': adc2_value,  # 添加：光线传感器电压值
+                'amb_adc_thr': getattr(lamp, 'amb_adc_thr', 3474),
                 'last_note': '',
             })
         except Exception as e:
@@ -123,6 +124,9 @@ def control_lamp(lamp_id):
         elif action == 'set_pwm':
             lamp.set_PWM_duty(float(data.get('value')) / 100)
             return jsonify({'status': 'ok', 'message': 'PWM duty set'})
+        elif action == 'set_amb_thr':
+            lamp.set_amb_adc_thr(int(data.get('value')))
+            return jsonify({'status': 'ok', 'message': '环境光阈值已设置'})
         else:
             return jsonify({'error': 'Invalid action'}), 400
     except Exception as e:

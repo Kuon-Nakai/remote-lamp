@@ -956,6 +956,36 @@
         `;
       }
 
+      // 更新单个灯的操作记录
+      function updateLampRecords(lampId) {
+        fetch(`/api/lamp/${lampId}/records?n=10`)
+          .then(res => res.json())
+          .then(data => {
+            const records = data.records || [];
+            const recordsHtml = records.length > 0
+              ? records.map(r => `
+                  <div class="record-item">
+                    <div class="record-event">${r.event}</div>
+                    <div class="record-note">${r.note || '无备注'}</div>
+                    <div class="record-time">${formatTimestamp(r.timestamp)}</div>
+                  </div>
+                `).join('')
+              : '<div style="color: #999; text-align: center; padding: 20px;">暂无操作记录</div>';
+            const card = document.querySelector(`[data-lamp-id="${lampId}"] .records-section`);
+            if (card) card.innerHTML = `<h3>📝 最近操作记录</h3>${recordsHtml}`;
+          });
+      }
+
+      // 开始轮询所有灯的操作记录
+      function startRecordsPolling() {
+        setInterval(() => {
+          document.querySelectorAll('.lamp-card').forEach(card => {
+            const lampId = card.getAttribute('data-lamp-id');
+            updateLampRecords(lampId);
+          });
+        }, 3000);
+      }
+
       // 渲染所有灯
       async function renderLamps() {
         const container = document.getElementById('lampsContainer');
@@ -1252,6 +1282,33 @@
         .then(data => showToast(data.message || 'PWM已设置', 'success'))
         .catch(() => showToast('PWM设置失败', 'error'));
       }
+
+      function setLampAmbThr(lampId, value) {
+        fetch(`/api/lamp/${lampId}/control`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'set_amb_thr', value: value })
+        })
+        .then(res => res.json())
+        .then(data => showToast(data.message || '环境光阈值已设置', 'success'))
+        .catch(() => showToast('环境光阈值设置失败', 'error'));
+      }
+
+      // Add slider event binding after rendering lamp card
+      window.addEventListener('load', () => {
+        setTimeout(() => {
+          document.querySelectorAll('[id^="amb-thr-slider-"]').forEach(slider => {
+            const lampId = slider.id.replace('amb-thr-slider-', '');
+            slider.oninput = function() {
+              document.getElementById('amb-thr-value-' + lampId).textContent = this.value;
+            };
+            slider.onchange = function() {
+              setLampAmbThr(lampId, this.value);
+            };
+          });
+        }, 1000);
+        startRecordsPolling();
+      });
     </script>
   </body>
 </html>
