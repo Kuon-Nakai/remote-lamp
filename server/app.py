@@ -120,6 +120,9 @@ def control_lamp(lamp_id):
         elif action == 'request_sensors':
             lamp.sync_request(full_sync=False)
             return jsonify({'status': 'ok', 'message': 'Sensor status requested'})
+        elif action == 'set_pwm':
+            lamp.set_PWM_duty(float(data.get('value')) / 100)
+            return jsonify({'status': 'ok', 'message': 'PWM duty set'})
         else:
             return jsonify({'error': 'Invalid action'}), 400
     except Exception as e:

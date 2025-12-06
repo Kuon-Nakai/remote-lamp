@@ -613,7 +613,7 @@
                 labels: [],  // X轴标签（时间）
                 datasets: [
                   {
-                    label: '🎤 声音传感器 (V)',  // 数据集标签
+                    label: '🎤 声音传感器 (Vpp)',  // 数据集标签
                     data: [],  // 数据点数组
                     borderColor: 'rgb(102, 126, 234)',  // 线条颜色（紫色）
                     backgroundColor: 'rgba(102, 126, 234, 0.1)',  // 填充颜色（半透明紫色）
@@ -836,7 +836,7 @@
         // 添加：ADC数值显示（模拟电压值）
         // adc1_value 是声音传感器电压值，adc2_value 是光线传感器电压值
         const adc1Value = lamp.adc1_value !== null && lamp.adc1_value !== undefined 
-          ? lamp.adc1_value.toFixed(3) + ' V'  // 保留3位小数，单位V
+          ? lamp.adc1_value.toFixed(3) + ' Vpp'  // 保留3位小数，单位V
           : '无数据';
         const adc2Value = lamp.adc2_value !== null && lamp.adc2_value !== undefined 
           ? lamp.adc2_value.toFixed(3) + ' V' 
@@ -884,6 +884,14 @@
                 </div>
                 <div class="lamp-info-item">
                   💡 环境光: <span class="status-badge ${lightStateClass}">${lightStateText}</span>
+                </div>
+                <div class="lamp-info-item">
+                  <label for="pwm-slider-${lamp.id}"><strong>PWM 占空比:</strong></label>
+                  <input type="range" min="0.5" max="100" step="0.5" value="${lamp.pwm_duty || 100}" id="pwm-slider-${lamp.id}" style="width: 60%; vertical-align: middle;"
+                    ${!lamp.connected ? 'disabled' : ''}
+                    oninput="document.getElementById('pwm-value-${lamp.id}').textContent = this.value + '%'"
+                    onchange="setLampPWM(${lamp.id}, this.value)">
+                  <span id="pwm-value-${lamp.id}" style="margin-left: 10px; font-weight: bold; color: #667eea;">${lamp.pwm_duty || 100}%</span>
                 </div>
               </div>
               <div class="control-buttons">
@@ -1075,7 +1083,7 @@
               // 更新传感器数值显示
               const adc1Element = card.querySelector('.sensor-value-number');
               if (adc1Element && lamp.adc1_value !== null && lamp.adc1_value !== undefined) {
-                adc1Element.textContent = lamp.adc1_value.toFixed(3) + ' V';
+                adc1Element.textContent = lamp.adc1_value.toFixed(3) + ' Vpp';
               }
               const adc2Element = card.querySelectorAll('.sensor-value-number')[1];
               if (adc2Element && lamp.adc2_value !== null && lamp.adc2_value !== undefined) {
@@ -1232,6 +1240,17 @@
             }
           }, 300);
         };
+      }
+
+      function setLampPWM(lampId, duty) {
+        fetch(`/api/lamp/${lampId}/control`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'set_pwm', value: duty })
+        })
+        .then(res => res.json())
+        .then(data => showToast(data.message || 'PWM已设置', 'success'))
+        .catch(() => showToast('PWM设置失败', 'error'));
       }
     </script>
   </body>

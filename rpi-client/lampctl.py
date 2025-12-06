@@ -7,15 +7,16 @@ from time import time
 from threading import Thread
 
 OUTPUT_PIN = 18
-MIC_INPUT_PIN = 4
-OPT_INPUT_PIN = 5 # todo
+MIC_INPUT_PIN = 27
+OPT_INPUT_PIN = 22 # todo
 
 ADC_PRESENT = True
 ADC_REC_LEN = 128
-ADC_DATARATE = 20
-ADC_OVERSAMPLE = 50
-USE_ADC_THR = True
-AMB_ADC_THR = 300
+ADC_DATARATE = 100
+ADC_OVERSAMPLE = 20
+AMB_USE_ADC = True
+MIC_USE_ADC = False
+AMB_ADC_THR = 3474 # ~2.8V
 MIC_ADC_THR = 300
 
 adc_records:list[deque[tuple[float, int]]] # len = 2
@@ -32,13 +33,16 @@ def _adc_dataHandler():
         adc_records[0].append((timestamp, ch1))
         adc_records[1].append((timestamp, ch2))
         # if(USE_ADC_THR and hadc.alarm_ch2.is_set()):
-        if(USE_ADC_THR):
-            # print(ch1) #? Debug
-            if(ch1 > MIC_ADC_THR):  _mic_state = True
-            if(ch2 > AMB_ADC_THR):  _amb_state = True
+        # print(ch1) #? Debug
+        if(MIC_USE_ADC and ch1 > MIC_ADC_THR):  _mic_state = True
+        if(AMB_USE_ADC and ch2 > AMB_ADC_THR):  
+            # print(f"ch2 {ch2} > {AMB_ADC_THR}")
+            _amb_state = True
+        # else:
+            # print(f"ch2 {ch2} < {AMB_ADC_THR}")
 
 def lampctl_init():
-    global adc_records, hadc, ADC_PRESENT, USE_ADC_THR
+    global adc_records, hadc, ADC_PRESENT, AMB_USE_ADC, MIC_USE_ADC
     GPIO.setmode(GPIO.BCM)
     GPIO.setup(OUTPUT_PIN, GPIO.OUT, initial=0)
     GPIO.setup(MIC_INPUT_PIN, GPIO.IN, GPIO.PUD_DOWN)
@@ -48,7 +52,8 @@ def lampctl_init():
         if(not hadc.test_connection()):
             print("[lampctl] ADC connection test failed - ditching ADC")
             ADC_PRESENT = False
-            USE_ADC_THR = False
+            AMB_USE_ADC = False
+            MIC_USE_ADC = False
         else:
             adc_records = [deque(maxlen=ADC_REC_LEN), deque(maxlen=ADC_REC_LEN)]
             print("[lampctl] Starting ADC & data handler daemon...", end="")
@@ -56,6 +61,7 @@ def lampctl_init():
             print("[1]", end="")
             hadc.startDaemon(sampleRate=ADC_DATARATE * ADC_OVERSAMPLE)
             print("[2] - done!")
+            print(f"[lampctl] ADC data rate {ADC_DATARATE}, oversample {ADC_OVERSAMPLE}, sample rate {ADC_DATARATE * ADC_OVERSAMPLE}") #? Debug
     print("[lampctl] hardware support init complete!")
 
 def getAmbState():
@@ -83,12 +89,12 @@ def lampctl_setLamp(enable:bool=True):
     GPIO.output(OUTPUT_PIN, enable)
 
 def lampctl_readMicAmp() -> bool:
-    if(USE_ADC_THR):
+    if(MIC_USE_ADC):
         return getMicState()
     return GPIO.input(MIC_INPUT_PIN)
 
 def lampctl_readAmbientLight() -> bool:
-    if(USE_ADC_THR):
+    if(AMB_USE_ADC):
         return getAmbState()
     return GPIO.input(OPT_INPUT_PIN)
 

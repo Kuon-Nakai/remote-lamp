@@ -52,6 +52,8 @@ class ADC122S051:
         resp:list[int] = self._hspi.xfer2([0x08, 0x00, 0x00, 0x00]) # type: ignore
         self.ch1 = (resp[0] << 8) | resp[1]
         self.ch2 = (resp[2] << 8) | resp[3]
+        if(self.ch1 > 0x0FFF):  print(f"[ADC] CH1 value overflow: {self.ch1}")
+        if(self.ch2 > 0x0FFF):  print(f"[ADC] CH2 value overflow: {self.ch2}")
         return (self.ch1, self.ch2)
     
     def startDaemon(self, sampleRate:int):

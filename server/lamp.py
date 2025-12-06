@@ -5,6 +5,7 @@ from data_record import CSVDataSource, RecordEntry
 import threading
 import json
 from collections import deque
+from typing import Optional
 
 LOG_RX = True
 LOG_ADC = False
@@ -21,6 +22,7 @@ class Lamp:
     amb_light:bool
     adc1q:deque[tuple[float, int]]
     adc2q:deque[tuple[float, int]]
+    pwm_duty:float
 
     def __init__(self, conn:socket, data_source:CSVDataSource):
         self.conn = conn
@@ -32,6 +34,7 @@ class Lamp:
         self.dataSrc = data_source
         self.adc1q = deque()
         self.adc2q = deque()
+        self.pwm_duty = 1
 
     def id_request(self):
         if(self.conn is None):  return None
@@ -41,26 +44,35 @@ class Lamp:
         if(self.conn is None): return
         ControlMessage(command="CMD_SWITCH", data="on" if on else "off").send(self.conn)
         ControlMessage(command="CMD_MODE", data="manual").send(self.conn)
+        ControlMessage(command="PWM_DUTY", data=f"{self.pwm_duty:.3f}").send(self.conn)
         self.sync_request(full_sync=True)
 
     def auto_mode(self):
         if(self.conn is None): return
         ControlMessage(command="CMD_MODE", data="auto").send(self.conn)
+        ControlMessage(command="PWM_DUTY", data=f"{self.pwm_duty:.3f}").send(self.conn)
         self.sync_request(full_sync=True)
 
     def trigger(self):
         if(self.conn is None): return
         ControlMessage(command="CMD_TRIG").send(self.conn)
+        ControlMessage(command="PWM_DUTY", data=f"{self.pwm_duty:.3f}").send(self.conn)
 
     def sync_request(self, full_sync:bool = False):
         if(self.conn is None): return
         ControlMessage(command="SYNC_REQ", data="full" if full_sync else None).send(self.conn)
+
+    def set_PWM_duty(self, duty:Optional[float] = None):
+        if(self.conn is None): return
+        if(duty is not None): self.pwm_duty = duty
+        ControlMessage(command="PWM_DUTY", data=f"{self.pwm_duty:.3f}").send(self.conn)
 
     def tcp_onMsgRx_handler(self, cmd:str, data):
         if(LOG_RX and ((not cmd.startswith("ADC_DATA_")) or LOG_ADC)): print(f"TCP RX >> {cmd} [{data}]")
         if(cmd == "ID"):
             self.name = data
             self.sync_request(full_sync=True)
+            self.set_PWM_duty()
         elif(cmd == "REP_ON"):
             self.state = True
             self.dataSrc.insert(RecordEntry(event="state_on", note=data))

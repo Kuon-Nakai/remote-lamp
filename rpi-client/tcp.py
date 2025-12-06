@@ -69,9 +69,9 @@ class TCPClient:
                     try:
                         msg = ControlMessage.from_json(text)
                         self.on_message(msg)
-                    except Exception:
+                    except Exception as e:
                         # fallback: print raw
-                        print('[tcp] Non-ControlMessage:', text)
+                        print('[tcp] message handle error (msg =', text, "), err:", str(e))
         except Exception as e:
             print('[tcp] Rx error:', e)
         finally:

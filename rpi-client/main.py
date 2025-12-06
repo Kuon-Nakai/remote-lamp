@@ -8,6 +8,8 @@ DEVICE_ID = "lamp_01"
 SENSOR_POLL_INTERVAL = 0.2
 LAMP_DELAY = 5.0
 
+DUTY_CYCLE = 0.005
+
 #* Flags
 connected = False
 lamp_cnt = 0
@@ -31,7 +33,7 @@ def sync_states(full:bool):
     client.send(ControlMessage(command="SYNC", data=','.join(flags)))    
 
 def rxHandler(msg:ControlMessage):
-    global lamp_manual, lamp_override, lamp_manual_flag, lamp_remote_trig, mic, amb
+    global lamp_manual, lamp_override, lamp_manual_flag, lamp_remote_trig, mic, amb, DUTY_CYCLE
     print(f"Rx cmd {msg.command} [{msg.data}]")
     if(msg.command == "CMD_MODE"):     lamp_manual = msg.data == "manual"
     elif(msg.command == "ID_REQ"):     client.send(ControlMessage(command="ID", data=DEVICE_ID))
@@ -40,6 +42,7 @@ def rxHandler(msg:ControlMessage):
         lamp_override = True if(msg.data == "on") else (False if(msg.data == "off") else lamp_override)
         lamp_manual_flag = True
     elif(msg.command == "SYNC_REQ"):   sync_states(full=("full" in msg.data))
+    elif(msg.command == "PWM_DUTY"):   DUTY_CYCLE = float(str(msg.data).strip())
 
 #* TCP Uplink connection
 client = TCPClient("192.168.31.243", 9000, rxHandler)
@@ -88,18 +91,30 @@ def main():
         connected = True
 
     #* Main loop
+    lamp_state = False
+    mic = lampctl.lampctl_readMicAmp()
+    amb = lampctl.lampctl_readAmbientLight()
     try:
         while(True):
             nmic = lampctl.lampctl_readMicAmp()
             namb = lampctl.lampctl_readAmbientLight()
-            if(nmic != mic):    sync_states(full=False)
-            if(namb != amb):    sync_states(full=False)
+            sync = (nmic != mic) or (namb != amb)
+            # if(sync):   print(f"sync mic {mic}->{nmic} amb {amb}->{namb}") #? Debug
             mic = nmic
             amb = namb
+            # print(f"mic {mic} amb {1 if amb else 0}") #? Debug
+            if(sync):
+                sync_states(full=False)
+
+            if(ADC_PRESENT and len(lampctl.adc_records[0]) > 0):
+                    report_adc(list(lampctl.adc_records[0]), list(lampctl.adc_records[1]))
+                    # lampctl.adc_records[0].clear()
+                    # lampctl.adc_records[1].clear()
+
             if(lamp_manual):
                 # lamp is in manual mode
                 if(lamp_manual_flag):
-                    lampctl.lampctl_setLamp(lamp_override)
+                    # lampctl.lampctl_setLamp(lamp_override)
                     lamp_state = lamp_override
                     if(lamp_override):  report_on("Manual override")
                     else:               report_off("Manual override")
@@ -109,7 +124,7 @@ def main():
                 # read sensor & turn on lamp
                 if((mic and not amb) or (lamp_remote_trig)):
                     lamp_cnt = int(LAMP_DELAY / SENSOR_POLL_INTERVAL)
-                    lampctl.lampctl_setLamp(True)
+                    # lampctl.lampctl_setLamp(True)
                     report_on("Remote trigger" if lamp_remote_trig else "Sound captured")
                     lamp_state = True
                     lamp_remote_trig = False
@@ -117,16 +132,21 @@ def main():
                 if(lamp_cnt > 0):
                     lamp_cnt -= 1
                     if(lamp_cnt == 0): # lamp off
-                        lampctl.lampctl_setLamp(False)
+                        # lampctl.lampctl_setLamp(False)
                         lamp_state = False
                         report_off("Timeout")
 
-            if(ADC_PRESENT and len(lampctl.adc_records[0]) > 0):
-                    report_adc(list(lampctl.adc_records[0]), list(lampctl.adc_records[1]))
-                    lampctl.adc_records[0].clear()
-                    lampctl.adc_records[1].clear()
+            # time.sleep(SENSOR_POLL_INTERVAL)
+            if(lamp_state == True):
+                for _ in range(int(SENSOR_POLL_INTERVAL / 0.01)):
+                    lampctl.lampctl_setLamp(True)
+                    time.sleep(0.01 * DUTY_CYCLE)
+                    lampctl.lampctl_setLamp(False)
+                    time.sleep(0.01 * (1 - DUTY_CYCLE))
+            else:
+                lampctl.lampctl_setLamp(False)
+                time.sleep(SENSOR_POLL_INTERVAL)
 
-            time.sleep(SENSOR_POLL_INTERVAL)
     except KeyboardInterrupt:
         print("Exiting...")
         client.close()
